@@ -120,6 +120,7 @@ export const server = createServer(async (req, res) => {
         if (!(await db.once(m.id))) return;
         if (limited('w' + m.from, 60)) return;
         let r, text = m.text, voice = false;
+        if (!text && m.audio && m.number === 'd360') return wa.noVoice360(); // файл не получить, а ответ потратил бы сообщение из лимита
         if (!text && m.audio) { const a = await wa.media(m.number, m.audio).catch(() => null); text = a && await transcribe(a.data, a.type); voice = true; if (!/[\p{L}\d]/u.test(text || '')) text = null; }
         if (text) { r = await reply(`wa:${m.number}:${m.from}`, 'whatsapp', text, m.pick && Object.hasOwn(BY_ID, m.pick) ? { id: m.pick } : undefined, voice); if (voice) r.text = `🎤 «${text}»\n\n${r.text}`; }
         else if (voice) r = { text: 'Не удалось разобрать голосовое. Напишите, пожалуйста, текстом.\nДауыстық хабарды түсіне алмадым, мәтінмен жазыңызшы.\nI could not make out the voice message, please type it.', buttons: [] };

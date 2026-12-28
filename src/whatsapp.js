@@ -97,11 +97,12 @@ export function incoming(body, allowed) {
     text: m.text?.body ?? m.interactive?.list_reply?.title ?? m.interactive?.button_reply?.title ?? m.button?.text ?? null, type: m.type, audio: m.audio?.id || m.voice?.id || null,
   })).filter((m) => m.id && m.from).map((m) => { const n = numbers.get(m.number); if (n) n.lastIn = Date.now(); return m; });
 }
-// Голосовое: Meta сначала даёт ссылку, по ней файл. Песочница 360dialog файлы официально не отдаёт, пробуем и не настаиваем
+export async function noVoice360() { const n = numbers.get('d360'); n.error = 'Пришло голосовое, но песочница не отдаёт аудиофайлы. Пишите текстом, голос работает в веб-чате и с номером Meta.'; await mark(n); }
+// Голосовое: Meta сначала даёт ссылку, по ней файл
 export async function media(number, id) {
-  const n = numbers.get(number); if (!n || !/^[\w.-]{1,200}$/.test(id)) return null; let url = D360 + 'media/' + id, headers = { 'D360-API-KEY': n.token };
-  if (n.id !== 'd360') { url = (await graph(id, n.token)).url; headers = { authorization: `Bearer ${n.token}` }; const h = new URL(url); if (h.protocol !== 'https:' || !/(^|\.)(fbsbx|facebook|whatsapp)\.(com|net)$/.test(h.hostname)) return null; }
-  const r = await fetch(url, { headers, signal: AbortSignal.timeout(8000) }); if (!r.ok) { console.error('WhatsApp media', r.status); return null; }
+  const n = numbers.get(number); if (!n || !/^[\w.-]{1,200}$/.test(id)) return null;
+  const { url } = await graph(id, n.token), h = new URL(url); if (h.protocol !== 'https:' || !/(^|\.)(fbsbx|facebook|whatsapp)\.(com|net)$/.test(h.hostname)) return null;
+  const r = await fetch(url, { headers: { authorization: `Bearer ${n.token}` }, signal: AbortSignal.timeout(8000) }); if (!r.ok) { console.error('WhatsApp media', r.status); return null; }
   const data = Buffer.from(await r.arrayBuffer()); return data.length > 3e6 ? null : { data, type: r.headers.get('content-type') || 'audio/ogg' };
 }
 const cut = (t, n) => (t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t);
