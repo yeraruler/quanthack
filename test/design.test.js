@@ -14,4 +14,9 @@ test('фото в интерфейсе взяты из той же таблиц�
   for (const i of JSON.parse(read('assets/app.webmanifest')).icons) assert.ok(has(i.src), i.src);
   const icons = read('assets/icons.svg'); for (const f of ['chat.js', 'admin.js']) for (const [, n] of read('assets/' + f).matchAll(/icon\('([a-z0-9-]+)'/g)) assert.ok(icons.includes(`id="${n}"`), n);
 });
-test('скрипты страниц без синтаксических ошибок', async () => { const { Script } = await import('node:vm'); for (const f of ['chat', 'admin', 'theme', 'vendor']) assert.doesNotThrow(() => new Script(read(`assets/${f}.js`)), f); });
+test('скрипты страниц без синтаксических ошибок', async () => { const { Script } = await import('node:vm'); for (const f of ['chat', 'admin', 'theme', 'vendor', 'cut']) assert.doesNotThrow(() => new Script(read(`assets/${f}.js`)), f); });
+
+test('контуры блюд: каждый привязан к фото из базы, файл на месте, рамка внутри кадра', () => {
+  const cut = JSON.parse(read('assets/cut.js').match(/window\.CUT = (.*);/)[1]), known = new Set(Object.values(photos)); assert.ok(Object.keys(cut).length > 450);
+  for (const [p, [n, ar, x, y, w, h]] of Object.entries(cut)) { assert.ok(known.has(p), p); assert.ok(has(`/assets/cut/${n}.webp`), p); assert.ok(ar > 0.3 && ar < 4 && x >= 0 && y >= 0 && w > 0.02 && h > 0.02 && x + w <= 1.001 && y + h <= 1.001, p); }
+});

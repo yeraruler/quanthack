@@ -20,8 +20,8 @@ const PORT = Number(process.env.PORT || 3000);
 const ADMIN_KEY = process.env.ADMIN_KEY || randomBytes(6).toString('hex');
 const page = (f) => readFileSync(new URL(`../public/${f}`, import.meta.url));
 const PAGES = { '/': page('index.html'), '/admin': page('admin.html') };
-const TYPES = { css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml', woff2: 'font/woff2', txt: 'text/plain; charset=utf-8', png: 'image/png', webmanifest: 'application/manifest+json' };
-const ASSETS = Object.fromEntries(readdirSync(new URL('../public/assets', import.meta.url)).map((f) => ['/assets/' + f, [page('assets/' + f), TYPES[f.split('.').pop()] || 'application/octet-stream']]));
+const TYPES = { css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml', woff2: 'font/woff2', txt: 'text/plain; charset=utf-8', png: 'image/png', webp: 'image/webp', webmanifest: 'application/manifest+json' };
+const ASSETS = Object.fromEntries(readdirSync(new URL('../public/assets', import.meta.url)).filter((f) => f.includes('.')).map((f) => ['/assets/' + f, [page('assets/' + f), TYPES[f.split('.').pop()] || 'application/octet-stream']]));
 
 const KIND_ORDER = ['main', 'company', 'combo', 'breakfast', 'soup', 'salad', 'snack', 'side', 'kids', 'pastry', 'dessert', 'bread', 'sauce', 'drink'];
 const hits = new Map(); // защита от потока сообщений, счёт за минуту
@@ -88,6 +88,7 @@ export const server = createServer(async (req, res) => {
   res.setHeader('x-content-type-options', 'nosniff'); res.setHeader('referrer-policy', 'no-referrer');
   try {
     if (req.method === 'GET' && PAGES[path]) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://thb.tildacdn.pro; frame-ancestors 'none'" }); return res.end(PAGES[path]); }
+    if (req.method === 'GET' && /^\/assets\/cut\/\d+\.webp$/.test(path)) { let b; try { b = readFileSync(new URL('../public' + path, import.meta.url)); } catch { return json(res, 404, { error: 'not found' }); } res.writeHead(200, { 'content-type': 'image/webp', 'cache-control': 'public, max-age=604800' }); return res.end(b); }
     if (req.method === 'GET' && ASSETS[path]) { res.writeHead(200, { 'content-type': ASSETS[path][1], 'cache-control': path.endsWith('.woff2') ? 'public, max-age=604800' : 'no-cache' }); return res.end(ASSETS[path][0]); }
     if (path === '/health') return json(res, 200, { ok: true, storage: redisOn ? 'redis' : 'memory', whatsapp: wa.waOn(), voice: voiceOn, llm: llmOn, model: llmStats });
 

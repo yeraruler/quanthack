@@ -3,4 +3,5 @@ import { animate } from 'motion/mini';
 import { stagger } from 'motion';
 import EmblaCarousel from 'embla-carousel';
 import Fuse from 'fuse.js/basic';
-window.lib = { animate, stagger, Embla: EmblaCarousel, Fuse };
+import PhotoSwipe from 'photoswipe';
+window.lib = { animate, stagger, Embla: EmblaCarousel, Fuse, PhotoSwipe };

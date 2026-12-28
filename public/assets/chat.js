@@ -17,6 +17,7 @@ Object.assign(UI, {
   proto: ['Это прототип: оплата имитируется, адрес пишите вымышленный. Голосовые распознаёт Google Gemini, запись мы не храним. Фото блюд: aktobefood.kz.', 'Бұл прототип: төлем имитация, ойдан шығарылған мекенжай жазыңыз. Дауысты Google Gemini таниды, жазбаны сақтамаймыз. Тағам фотолары: aktobefood.kz.', 'This is a prototype: payment is simulated, please use a made-up address. Voice is transcribed by Google Gemini, we do not keep the recording. Dish photos: aktobefood.kz.'],
   mic: ['Сказать голосом', 'Дауыспен айту', 'Speak'], rec: ['Говорите', 'Айтыңыз', 'Speak now'], recSend: ['Отправить голосовое', 'Дауысты жіберу', 'Send voice message'], recStop: ['Отменить запись', 'Жазуды тоқтату', 'Cancel recording'], heard: ['Слушаю запись…', 'Жазбаны тыңдап жатырмын…', 'Listening…'],
   denied: ['Нет доступа к микрофону. Разрешите его в настройках браузера или напишите текстом.', 'Микрофонға рұқсат жоқ. Браузер баптауында рұқсат беріңіз немесе мәтінмен жазыңыз.', 'No microphone access. Allow it in the browser settings or type your message.'],
+  zoom: ['Увеличить фото', 'Фотоны үлкейту', 'Zoom photo'],
   unheard: ['Не расслышал. Скажите ещё раз, ближе к микрофону, или напишите текстом.', 'Естімей қалдым. Микрофонға жақынырақ қайталаңыз немесе мәтінмен жазыңыз.', 'I did not catch that. Please say it again closer to the microphone, or type it.'], voiceDown: ['Сейчас не получается распознать голос. Напишите, пожалуйста, текстом.', 'Қазір дауысты тани алмай тұрмын. Мәтінмен жазыңызшы.', 'I cannot transcribe voice right now. Please type your message.'],
 });
 const t = (k) => UI[k][{ kz: 1, en: 2 }[S.lang] || 0];
@@ -27,7 +28,22 @@ const button = (c, fn, ...kids) => { const b = el('button', c, ...kids); b.type 
 // фото блюд отдаёт сервер aktobefood.kz, уменьшенные под размер карточки. Нет фото или сети: спокойная заглушка
 const shotUrl = (p, w) => { const i = p.lastIndexOf('/'); return `https://thb.tildacdn.pro/${p.slice(0, i)}/-/resize/${w}x/${p.slice(i + 1)}`; };
 const blank = (c) => el('div', 'ph ' + c, icon('utensils'));
-const pic = (p, w, c = '') => { if (!p) return blank(c); const e = el('img', 'ph ' + c); e.alt = ''; e.onload = () => { if (!calm.matches && !e.dataset.in) { e.dataset.in = '1'; lib.animate(e, { opacity: [0, 1] }, { duration: 0.25 }); } }; e.decoding = 'async'; e.loading = 'lazy'; e.draggable = false; e.onerror = () => e.replaceWith(blank(c)); e.src = shotUrl(p, Math.min(960, Math.round((w * Math.min(devicePixelRatio || 1, 2)) / 80) * 80)); return e; };
+const px = (w) => Math.min(960, Math.round((w * Math.min(devicePixelRatio || 1, 2)) / 80) * 80);
+// Снимки на светлом фоне показываем без фона: контур блюда лежит в /assets/cut (scripts/cutouts.py), само фото по-прежнему с сервера ресторана.
+// CUT[путь] = [номер контура, ширина/высота кадра, x, y, ширина, высота блюда в долях кадра]
+const cutPic = (p, w, c) => {
+  const [n, ar, x, y, bw, bh] = CUT[p], E = 0.012, L = x < E, R = x + bw > 1 - E, T = y < E, B = y + bh > 1 - E, pad = 0.88;
+  // блюдо целиком в рамке; если на снимке оно обрезано краем кадра, прижимаем этот край к краю карточки
+  const wide = `${(L && R ? 100 : L || R ? 94 : 100 * pad) / bw}cqw`, tall = `${((T && B ? 100 : T || B ? 94 : 100 * pad) * ar) / bh}cqh`;
+  const W = L && R && T && B ? `max(${wide},${tall})` : L && R ? wide : T && B ? tall : `min(${wide},${tall})`;
+  const im = el('img'), box = el('div', 'ph cut ' + c, im), st = im.style, m = `url(/assets/cut/${n}.webp)`;
+  st.setProperty('--w', W); st.aspectRatio = ar;
+  st.left = L ? `calc(var(--w) * ${-x})` : R ? `calc(100cqw - var(--w) * ${x + bw})` : `calc(50cqw - var(--w) * ${x + bw / 2})`;
+  st.top = T && !B ? `calc(var(--w) * ${-y / ar})` : B && !T ? `calc(100cqh - var(--w) * ${(y + bh) / ar})` : `calc(50cqh - var(--w) * ${(y + bh / 2) / ar})`;
+  st.webkitMaskImage = m; st.maskImage = m;
+  im.alt = ''; im.decoding = 'async'; im.loading = 'lazy'; im.draggable = false; im.onload = () => box.classList.add('in'); im.onerror = () => box.replaceWith(blank(c)); im.src = shotUrl(p, px(w / Math.max(bw, 0.45))); return box;
+};
+const pic = (p, w, c = '') => { if (!p) return blank(c); if (CUT[p]) return cutPic(p, w, c); const e = el('img', 'ph ' + c); e.alt = ''; e.onload = () => { if (!calm.matches && !e.dataset.in) { e.dataset.in = '1'; lib.animate(e, { opacity: [0, 1] }, { duration: 0.25 }); } }; e.decoding = 'async'; e.loading = 'lazy'; e.draggable = false; e.onerror = () => e.replaceWith(blank(c)); e.src = shotUrl(p, px(w)); return e; };
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 // эмблема прямо в разметке, чтобы лепестки могли загораться по одному
 const PETAL = 'M0-7.2C3.6-9.6 5.3-13 5.3-16.2A5.3 5.3 0 0 0-5.3-16.2C-5.3-13-3.6-9.6 0-7.2Z';
@@ -37,6 +53,22 @@ const mk = () => 'w' + Array.from(crypto.getRandomValues(new Uint8Array(12)), (b
 const down = () => { log.scrollTop = log.scrollHeight; };
 // длинный ответ показываем с начала, а не с конца
 const toAnswer = () => { const u = [...log.querySelectorAll('.m.u')].at(-1); if (u) log.scrollTop = Math.min(log.scrollHeight - log.clientHeight, u.offsetTop - log.offsetTop - 12); };
+// фото на весь экран: увеличение щипком, колёсиком или двойным нажатием (PhotoSwipe)
+let viewer = null;
+async function zoom(p, name, host) {
+  if (!p || viewer) return; const load = (u) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = u; });
+  const now = host.querySelector('.can'), have = now?.matches('img') ? now : now?.querySelector('img');
+  let im, mask; try { [im, mask] = await Promise.all([have?.complete && have.naturalWidth ? have : load(have?.src || shotUrl(p, 960)), CUT[p] && load(`/assets/cut/${CUT[p][0]}.webp`)]); } catch { return; }
+  if (viewer || !host.open) return;
+  const [, , x, y, bw, bh] = CUT[p] || [0, 0, 0, 0, 1, 1], W = im.naturalWidth, c = el('canvas');
+  const draw = (im) => { const W = im.naturalWidth, H = im.naturalHeight; c.width = Math.round(W * bw); c.height = Math.round(H * bh); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(im, -W * x, -H * y); if (mask) { g.globalCompositeOperation = 'destination-in'; g.drawImage(mask, -W * x, -H * y, W, H); } };
+  draw(im); load(shotUrl(p, 1600)).then((big) => { if (big.naturalWidth > W) draw(big); }, () => {}); // сразу то, что уже загружено, затем самый чёткий вариант
+  c.setAttribute('role', 'img'); c.setAttribute('aria-label', name);
+  const k = 1600 / Math.max(c.width, c.height); // мелкое блюдо в большом кадре тоже можно увеличить
+  viewer = new lib.PhotoSwipe({ dataSource: [{ width: Math.round(c.width * k), height: Math.round(c.height * k), cut: 1 }], appendToEl: host, showHideAnimationType: calm.matches ? 'none' : 'fade', bgOpacity: 1, padding: { top: 56, bottom: 56, left: 16, right: 16 }, secondaryZoomLevel: (z) => Math.max(z.fit * 2.2, 1), maxZoomLevel: (z) => Math.max(z.fit * 4, 2), closeTitle: t('close'), zoomTitle: t('zoom'), errorMsg: '', arrowPrev: false, arrowNext: false, counter: false });
+  viewer.on('contentLoad', (e) => { e.preventDefault(); e.content.element = c; e.content.state = 'loaded'; });
+  viewer.on('destroy', () => { viewer = null; }); viewer.init();
+}
 const REST = { "Taksim Fast Food": "tild3462-3265-4635-b863-653439343636/_.jpg", "Wok Point": "tild6361-6633-4536-b664-326130393963/23efce4eb6f5b08e5a61.png", "Friday": "tild6561-3632-4636-b639-363962623131/___2.png", "NAN Cakes&Bakes": "tild3161-6331-4262-b735-653461313565/0f2368e90142d3eb17ce.jpg", "AFSONA": "tild6630-6238-4634-a362-376633376136/4a681a2b190fdd64ac66.jpg", "Afsona Family": "tila3531-6333-4864-b063-346531373030/___-_2026-11-23T1448.png", "Sarqyt": "tild3066-6363-4438-a165-633236613138/aa3ea8e4-6360-4547-8.png", "Traveler's Coffee": "tild6266-3364-4931-b530-396161613632/1af808ca4e700beada97.png" };
 const badge = (name, size = 'w-12 h-12', w = 48) => pic(REST[name], w * 1.4, size + ' rounded-xl');
 
@@ -67,8 +99,10 @@ function dish(x, mode) {
 function detail(x, mode) {
   const d = $('dish'), close = button('step absolute! right-3 top-3 z-1 bg-card!', () => d.close(), icon('x')); close.setAttribute('aria-label', t('close'));
   const c = dish(x, mode); const b = c.querySelector('.pick'); b.className = 'pick btn-main w-full'; const old = b.onclick; b.onclick = () => { old(); d.close(); };
-  const box = el('div', 'd-full', el('div', 'relative', pic(x.photo, 460, 'w-full aspect-square max-h-[52dvh]'), close), el('div', 'p-5 grid gap-2', el('h2', 'text-2xl font-bold leading-tight', x.name), x.orig && el('p', 'text-mut', x.orig), el('p', 'text-mut', [x.restaurant, x.portion].filter(Boolean).join(', ')), x.spicy && el('p', 'flex items-center gap-1.5 font-semibold text-bad', icon('flame'), t('hot')), x.about && el('p', '', x.about), el('div', 'flex items-center gap-4 pt-2', el('b', 'text-2xl tabular-nums whitespace-nowrap', money(x.price)), b)));
-  d.setAttribute('aria-label', x.name); d.replaceChildren(box); if (!d.open) d.showModal();
+  const photo = pic(x.photo, 460, 'w-full aspect-square max-h-[52dvh]'); if (x.photo) photo.classList.add('can');
+  const box = el('div', 'd-full', el('div', 'relative', photo, x.photo && el('span', 'zoomhint', icon('zoom-in')), close), el('div', 'p-5 grid gap-2', el('h2', 'text-2xl font-bold leading-tight', x.name), x.orig && el('p', 'text-mut', x.orig), el('p', 'text-mut', [x.restaurant, x.portion].filter(Boolean).join(', ')), x.spicy && el('p', 'flex items-center gap-1.5 font-semibold text-bad', icon('flame'), t('hot')), x.about && el('p', '', x.about), el('div', 'flex items-center gap-4 pt-2', el('b', 'text-2xl tabular-nums whitespace-nowrap', money(x.price)), b)));
+  if (x.photo) { const z = button('zoomer', () => zoom(x.photo, x.name, d)); z.setAttribute('aria-label', t('zoom')); box.firstChild.insertBefore(z, close); }
+  d.oncancel = (e) => { if (viewer) e.preventDefault(); }; d.setAttribute('aria-label', x.name); d.replaceChildren(box); if (!d.open) d.showModal();
 }
 // отмечаем карточки, которые уже лежат в заказе
 function mark(d) { const on = !!S.cart?.groups.some((g) => g.items.some((i) => i.id === d.dataset.id)), b = d.querySelector('.pick'); d.classList.toggle('on', on); b.replaceChildren(...(on ? [icon('check'), t('inOrder')] : [t(d.dataset.mode === 'replace' ? 'pick' : 'add')])); b.disabled = on; }

@@ -1,4 +1,5 @@
 @import "tailwindcss" source(none);
+@import "photoswipe/style.css";
 @source "../public/*.html";
 @source "../public/assets/*.js";
 
@@ -13,8 +14,9 @@
   --color-coal: #17181a; --color-saf: #ffbe1a; --color-card: #ffffff; --color-page: #f3f3f4; --color-soft: #f7f7f8; --color-ink: #17181a; --color-mut: #64676d; --color-line: #e3e4e6;
   --color-deep: #17181a; --color-brand: #17181a; --color-link: #17181a; --color-tint: #ececee; --color-tintink: #17181a; --color-saf-soft: #fff4d1; --color-done: #e3f4e8; --color-ok: #1a7440; --color-bad: #bd2f17;
 }
+:root { --plate-1: #f1efeb; --plate-2: #dfdcd6; }
 [data-theme="dark"] {
-  color-scheme: dark; --color-card: #1b1c1f; --color-page: #101113; --color-soft: #232529; --color-ink: #f3f3f4; --color-mut: #a2a5ab; --color-line: #303236;
+  color-scheme: dark; --plate-1: #3a3c41; --plate-2: #26282c; --color-card: #1b1c1f; --color-page: #101113; --color-soft: #232529; --color-ink: #f3f3f4; --color-mut: #a2a5ab; --color-line: #303236;
   --color-deep: #2d2f34; --color-brand: #f3f3f4; --color-link: #f3f3f4; --color-tint: #2b2d31; --color-tintink: #f3f3f4; --color-saf-soft: #3a3013; --color-done: #1c3526; --color-ok: #6fd198; --color-bad: #ff917a;
   .st { background: #33353a; } .st.new { background: #57450f; } .st.cooking { background: #1d3f5c; } .st.sent { background: #3b3566; } .st.done { background: #1d4a32; } .st.cancelled { background: #582a20; }
 }
@@ -28,6 +30,9 @@
 }
 @layer components {
   .i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  /* блюдо без фона на ровной подложке */
+  .ph.cut { display: block; position: relative; container-type: size; background: radial-gradient(circle at 50% 42%, var(--plate-1), var(--plate-2) 78%); } .cut > img { position: absolute; width: var(--w); max-width: none; height: auto; mask-size: 100% 100%; -webkit-mask-size: 100% 100%; mask-repeat: no-repeat; -webkit-mask-repeat: no-repeat; opacity: 0; transition: opacity .25s; } .cut.in > img { opacity: 1; }
+  .zoomer { position: absolute; inset: 0; cursor: zoom-in; } .zoomhint { @apply absolute right-3 bottom-3 grid place-items-center w-11 h-11 rounded-xl bg-card text-ink; pointer-events: none; }
   .ph { background: var(--color-tint); color: var(--color-mut); object-fit: cover; flex: none; display: grid; place-items: center; overflow: hidden; }
   .btn-main { @apply btn bg-saf text-coal hover:bg-[#ffcc4d]; }
   .btn-line { @apply btn bg-card text-ink border border-line hover:border-ink; }
