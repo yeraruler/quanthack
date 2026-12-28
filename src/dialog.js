@@ -190,6 +190,12 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act }
     if (s.step === 'offer' && s.cart.length) { say(`Ваш набор: ${money(total(s.cart))}. Оформляем?`, `Жиынтығыңыз: ${money(total(s.cart))}. Рәсімдейміз бе?`); btn(['Оформить', 'Рәсімдеу'], ['Другой вариант', 'Басқа нұсқа']); } else if (s.step === 'checkout' && s.cart.length) { if (missing().length) askMissing(); else confirmText(); } else if (s.step === 'confirm') { say('Оформляем заказ?', 'Тапсырысты рәсімдейміз бе?'); btn(['Да, оформить', 'Иә, рәсімдеу'], ['Изменить', 'Өзгерту']); }
   };
 
+  // Ресторан открыт, но курьер уже не успеет: называем настоящую причину и самовывоз, если он возможен
+  const noCourier = (r, t) => {
+    if (d.type === 'pickup' || !isOpen(r, now)) return '';
+    const pick = nearest(r, 'pickup', now);
+    return [L(`Сейчас привезти уже не успеем: доставка работает 10:00–24:00, а на заказ нужно не меньше 60 минут. Ближайшая доставка: ${when(t, now)}.`, `Қазір жеткізіп үлгермейміз: жеткізу 10:00–24:00, ал тапсырысқа кемінде 60 минут керек. Ең жақын жеткізу: ${when(t, now, 'kz')}.`), pick <= now + LEAD + 5 ? L(`Самовывоз можно ${when(pick, now)}.`, `Өзіңіз алып кетсеңіз: ${when(pick, now, 'kz')}.`) : ''].filter(Boolean).join(' ');
+  };
   // Вечером доставка уже не успевает, а самовывоз ещё возможен: предупреждаем сразу
   const lateNote = (r) => {
     if (d.t || d.type === 'pickup') return '';
@@ -331,13 +337,13 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act }
     if (p.cuisine && !p.dishes.length && CUISINE_MAP[p.cuisine]?.some((c) => c[0] === s.home) && servable(s.home, qNow(), now)) { p.restaurant = s.home; p.rests = [s.home]; }
   }
   if (p.unknownIng.length) s.notes.push(...p.unknownIng.map((x) => 'без: ' + x));
-  if (p.type) { if (d.type && d.type !== p.type && d.t && s.cart.length) { d.req = { h: Math.floor(minOf(d.t) / 60), m: minOf(d.t) % 60, day: dayOf(d.t) - dayOf(now), exact: true }; d.t = null; } d.type = p.type; }
+  if (p.type) { if (d.type && d.type !== p.type && d.t && s.cart.length) { d.req = d.asap ? { asap: true } : { h: Math.floor(minOf(d.t) / 60), m: minOf(d.t) % 60, day: dayOf(d.t) - dayOf(now), exact: true }; d.t = null; } d.type = p.type; }
   if (p.zone) { d.zone = p.zone; d.type ??= 'delivery'; }
   if (p.address) { d.address = p.address; d.type ??= 'delivery'; }
   if (p.pay) d.pay = p.pay;
   if (s.await.includes('branch') || (d.type === 'pickup' && s.cart.length && orderRests().includes(TRA))) { if (/52/.test(p.n)) d.branch = 1; else if (/(?<!\d)67(?!\d)/.test(p.n)) d.branch = 0; }
   if (p.time) {
-    d.req = p.time;
+    d.req = p.time; d.asap = false;
     if (!s.cart.length) { const x = resolveTime(p.time, now); if (x.t && x.t >= now + LEAD) d.t = x.t; }
   }
   if (q.kidsMentioned && q.people && !q.kids && p.kidsMentioned && p.people && p.family) q.kids ??= 0;
@@ -689,7 +695,7 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act }
       return done();
     }
     // закрытые рестораны
-    for (const r of new Set(add.map((x) => BY_ID[x.id].restaurant))) if (!servable(r, qNow(), now)) { const t = nearest(r, d.type || 'delivery', now, d.t || now); s.saidT = t; notes.push(L(`${r} ${isOpen(r, now) ? 'сегодня уже не успеет' : 'сейчас закрыт'} (работает ${hoursText(r)}). Возьму как предзаказ, ближайшее время: ${when(t, now)}.`, `${r} ${isOpen(r, now) ? 'бүгін үлгермейді' : 'қазір жабық'} (${hoursText(r)}). Алдын ала тапсырыс, ең жақын уақыт: ${when(t, now, 'kz')}.`)); d.req = { asap: true }; d.t = null; } else { const x = timeIntro(r) || lateNote(r); if (x) notes.push(x); }
+    for (const r of new Set(add.map((x) => BY_ID[x.id].restaurant))) if (!servable(r, qNow(), now)) { const t = nearest(r, d.type || 'delivery', now, d.t || now); s.saidT = t; notes.push(noCourier(r, t) || L(`${r} ${isOpen(r, now) ? 'сегодня уже не успеет' : 'сейчас закрыт'} (работает ${hoursText(r)}). Возьму как предзаказ, ближайшее время: ${when(t, now)}.`, `${r} ${isOpen(r, now) ? 'бүгін үлгермейді' : 'қазір жабық'} (${hoursText(r)}). Алдын ала тапсырыс, ең жақын уақыт: ${when(t, now, 'kz')}.`)); d.req = { asap: true }; d.t = null; } else { const x = timeIntro(r) || lateNote(r); if (x) notes.push(x); }
     s.sub = null;
     let cart = base.map((x) => ({ ...x }));
     for (const x of add) { const ex = cart.find((c) => c.id === x.id); if (ex) ex.qty = x.set ? x.qty : ex.qty + x.qty; else cart.push({ id: x.id, qty: x.qty }); }

@@ -30,7 +30,7 @@ test('webhook: проверка токена и подписи', async () => {
   assert.equal((await hook(msg('a', 'привет'), 'sha256=00')).status, 401); assert.equal(sent.length, 0);
 });
 test('webhook: ответ с кнопками, повтор не обрабатываем', async () => {
-  await hook(msg('m1', 'азиатское на двоих до 7000')); await hook(msg('m1', 'азиатское на двоих до 7000')); await new Promise((r) => setTimeout(r, 200));
+  await hook(msg('m1', 'азиатское на двоих до 7000, завтра к 15:00')); await hook(msg('m1', 'азиатское на двоих до 7000, завтра к 15:00')); await new Promise((r) => setTimeout(r, 200));
   assert.equal(sent.length, 1); assert.equal(sent[0].type, 'interactive'); assert.match(sent[0].interactive.body.text, /Wok Point/);
 });
 test('лимиты WhatsApp', () => { for (const p of payloads('1', { text: 'а'.repeat(1500) + '\n\nОформляем?', buttons: ['Да', 'x'.repeat(30)] })) { if (p.interactive) { assert.ok(p.interactive.body.text.length <= 1024); assert.equal(p.interactive.action.buttons.length, 1); } else assert.ok(p.text.body.length <= 4096); } });
