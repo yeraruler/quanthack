@@ -74,14 +74,31 @@
   .seg { @apply flex rounded-xl bg-page p-1 font-semibold; font-size: 15px; } .seg button { @apply rounded-lg px-3 min-h-9 inline-flex items-center justify-center gap-2 text-mut whitespace-nowrap; } .seg button:hover { color: var(--color-ink); } .seg button.on { @apply bg-card text-ink; } [data-theme="dark"] .seg button.on { background: #3a3d42; }
   .seg.wide button { flex: 1; min-height: 48px; padding-inline: 8px; }
 
-  /* приветствие: слева выбор языка, справа медленно едут настоящие блюда */
-  dialog#intro { width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; border-radius: 0; background: #111214; color: #fff; overflow: hidden; animation: none; padding: 0; }
-  dialog#intro[open] { display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 13fr); } #intro.bye { opacity: 0; transition: opacity .28s; }
-  .hey { align-self: center; justify-self: end; width: min(100%, 520px); padding: 32px 48px 32px 32px; overflow-y: auto; max-height: 100dvh; } .hey h2 { font-size: clamp(30px, 4.2vw, 56px); font-weight: 750; line-height: 1.06; letter-spacing: -.03em; }
-  .enter { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 58px; padding-inline: 20px; border-radius: 12px; font-weight: 600; font-size: 18px; color: #fff; border: 1px solid #ffffff38; } .enter:hover { border-color: #fff; } .enter.on { background: #ffbe1a; border-color: #ffbe1a; color: #17181a; }
-  .wall { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; height: 100dvh; overflow: hidden; } .wall > div { display: grid; gap: 12px; align-content: start; will-change: transform; } .wall .ph { width: 100%; aspect-ratio: 4 / 5; border-radius: 12px; background: #222326; }
-  @media (max-width: 819px) and (min-height: 501px) { dialog#intro[open] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; } .wall { order: -1; height: 100%; gap: 8px; } .wall > div { gap: 8px; } .wall .ph { aspect-ratio: 1; } .hey { justify-self: stretch; width: 100%; padding: 22px 20px max(20px, env(safe-area-inset-bottom)); } }
-  @media (max-height: 500px) { .hey { padding: 14px 24px; } .hey > :first-child { margin-bottom: 10px !important; } .hey h2 { font-size: 24px; } .hey p { margin-block: 6px 12px !important; font-size: 15px !important; } .enter { min-height: 44px; } }
+  /* барсёнок-повар: кадры из Blender, занимает всё место, что ему дали */
+  .guide { position: relative; view-transition-name: guide; } .guide > :is(img, canvas) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; }
+  .sw { position: absolute; right: 0; bottom: 0; z-index: 1; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; background: #ffffff66; color: #17181a; } .sw:hover { background: #fff; }
+  .guide::before { content: ""; position: absolute; left: 24%; right: 24%; bottom: 0; height: 9%; border-radius: 50%; background: radial-gradient(closest-side, #7a4a0066, #7a4a0000); }
+  /* приветствие при первом входе */
+  dialog#intro { width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; border-radius: 0; background: var(--color-saf); color: #17181a; overflow: hidden; animation: none; padding: 0; view-transition-name: banner; }
+  dialog#intro[open] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } #intro .guide { align-self: center; height: min(86dvh, 50vw); margin-right: 3vw; }
+  .hey { align-self: center; justify-self: end; width: min(100%, 560px); padding: 32px 32px 32px 40px; overflow-y: auto; max-height: 100dvh; } .hey h2 { font-size: clamp(30px, 4.4vw, 62px); font-weight: 800; line-height: 1.04; letter-spacing: -.035em; }
+  .enter { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 58px; padding-inline: 22px; border-radius: 16px; font-weight: 600; font-size: 18px; background: #ffffff59; } .enter:hover { background: #ffffffa6; } .enter.on { background: #17181a; color: #fff; }
+  @media (max-width: 819px) and (min-height: 501px) { dialog#intro[open] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; } #intro .guide { order: -1; align-self: stretch; height: auto; margin: 12px 12px 0; } .hey { justify-self: stretch; width: 100%; padding: 14px 20px max(20px, env(safe-area-inset-bottom)); } }
+  @media (max-height: 500px) { .hey { padding: 14px 24px; } .hey > :first-child { margin-bottom: 8px !important; } .hey h2 { font-size: 24px; } .hey p { margin-block: 6px 10px !important; font-size: 15px !important; } .enter { min-height: 44px; } }
+  /* главная */
+  .home #side, .home #cart, .home #dock, .home #new { display: none !important; } .home #room { grid-template-columns: minmax(0, 1fr) !important; } @media (min-width: 1280px) { body:not(.home) #placesB { display: none !important; } }
+  @media (min-width: 640px) { .home #log { padding-inline: max(24px, calc(50% - 620px)); } }
+  .banner { position: relative; display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 9fr); border-radius: 32px; background: var(--color-saf); color: #17181a; overflow: hidden; min-height: 440px; } body:not(:has(#intro[open])) .banner { view-transition-name: banner; }
+  .say { align-self: center; padding: 40px 0 40px 56px; position: relative; z-index: 1; } .say h2 { font-size: clamp(38px, 5.2vw, 72px); font-weight: 850; line-height: 1; letter-spacing: -.045em; } .say p { margin-block: 16px 22px; font-size: 18px; max-width: 46ch; }
+  .banner .guide { margin: 14px 24px 14px 0; }
+  .slot #t { border-color: transparent !important; border-radius: 18px !important; min-height: 60px; background: #fff !important; color: #17181a; } .slot #t::placeholder { color: #64676d !important; } .slot #t:focus-visible { outline-color: #17181a; } .slot :is(#mic, #go) { width: 60px !important; height: 60px !important; border-radius: 18px !important; } .slot #mic { background: #fff !important; color: #17181a !important; } .slot #go { background: #17181a !important; color: #fff !important; } .slot #rec > div { background: #fff !important; color: #17181a; min-height: 60px; }
+  .asks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; } .ask { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 16px; border-radius: 14px; background: #ffffff66; font-weight: 500; font-size: 15px; text-align: left; transition: background .2s; } .ask:hover { background: #fff; }
+  .part { font-size: 28px; font-weight: 750; letter-spacing: -.02em; line-height: 1.2; margin-block: 32px 14px; } .part + span { font-size: 15px; }
+  .cats { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 16px; } .crave { text-align: center; font-weight: 600; }
+  .hours { position: absolute; left: 10px; top: 10px; display: flex; align-items: center; gap: 6px; border-radius: 10px; padding: 5px 10px; background: var(--color-card); font-size: 14px; font-weight: 600; } .hours.shut { color: var(--color-bad); }
+  @media (max-width: 1023px) { .cats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 12px; } .say { padding-left: 32px; } }
+  @media (max-width: 767px) and (min-height: 501px) { .banner { grid-template-columns: minmax(0, 1fr); border-radius: 24px; } .banner .guide { order: -1; height: min(74vw, 38dvh); margin: 12px 12px 0; } .say { padding: 12px 18px 20px; } .say h2 { font-size: clamp(32px, 10.5vw, 48px); } .say p { font-size: 16px; margin-block: 10px 16px; } .slot #f { gap: 6px; } .slot #t { padding-inline: 14px; min-height: 54px !important; } .slot :is(#mic, #go) { width: 54px !important; height: 54px !important; } .asks { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -18px; padding-inline: 18px; } .ask { flex: none; white-space: nowrap; } .part { font-size: 24px; margin-block: 26px 12px; } .crave { font-size: 14px; } }
+  @media (max-height: 500px) { .banner { min-height: 0; } .say { padding: 16px 0 16px 24px; } .say h2 { font-size: 30px; } .say p { font-size: 15px; margin-block: 6px 10px; } .banner .guide { max-height: 300px; align-self: end; width: 100%; height: 280px; } }
   /* корзина: на компьютере колонка справа, на телефоне и планшете шторка снизу */
   .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; } .steps i { height: 5px; border-radius: 3px; background: var(--color-tint); transition: background .4s; } .steps i.on { background: var(--color-brand); }
   .grip { display: none; }
@@ -92,7 +109,7 @@
     .grip { display: block; width: 44px; height: 5px; border-radius: 3px; background: #b9bbc0; margin: -8px auto 10px; }
   }
   .bar { @apply flex items-center gap-3 w-full rounded-xl bg-deep text-white px-4 min-h-13 font-semibold text-left; animation: up .25s ease-out; }
-  .rest { @apply flex flex-col justify-start rounded-3xl bg-card border border-line text-left flex-none overflow-hidden; width: 172px; } .rest:hover { border-color: var(--color-ink); } .rest .ph { width: 100%; height: 104px; }
+  .rest { @apply flex flex-col justify-start rounded-3xl bg-card border border-line text-left flex-none overflow-hidden; width: min(74%, 296px); } .rest:hover { border-color: var(--color-ink); } .rest .ph { width: 100%; height: 190px; }
   .strip { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding-inline: 16px; }
   /* телефон боком: корзина встаёт в один ряд с полем ввода */
   @media (max-height: 500px) { .top-bar { padding-block: 4px !important; } #dock { display: flex !important; align-items: center; padding-block: 6px !important; } #dock .bar { width: auto; max-width: 42%; } #dock form, #dock #rec { flex: 1; min-width: 0; } #log { padding-block: 10px !important; } }
@@ -112,4 +129,5 @@
 @keyframes petal { 0%, 60%, 100% { opacity: .28; } 20% { opacity: 1; } }
 @keyframes up { from { opacity: 0; transform: translateY(10px); } }
 @keyframes dot { 50% { opacity: .3; transform: translateY(-3px); } }
-@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+::view-transition-group(*) { animation-duration: .55s; animation-timing-function: cubic-bezier(.3, .8, .2, 1); }
+[data-calm] * { animation: none !important; transition: none !important; }

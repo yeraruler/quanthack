@@ -10,12 +10,12 @@
   <div class="ml-auto"></div>
   <div id="lang" class="seg max-lg:hidden" role="group" aria-label="Язык, тіл, language"></div>
   <div id="theme" class="seg max-lg:hidden" role="group" aria-label="Тема"></div>
-  <button id="placesB" class="btn bg-page hover:bg-tint max-md:w-11 max-md:px-0 md:px-4 xl:hidden"><svg class="i"><use href="/assets/icons.svg#store"/></svg><span id="placesT" class="max-md:sr-only">Рестораны</span></button>
+  <button id="placesB" class="btn bg-page hover:bg-tint max-md:w-11 max-md:px-0 md:px-4"><svg class="i"><use href="/assets/icons.svg#store"/></svg><span id="placesT" class="max-md:sr-only">Рестораны</span></button>
   <button id="prefsB" class="btn bg-page hover:bg-tint w-11 px-0 lg:hidden" aria-label="Настройки"><svg class="i"><use href="/assets/icons.svg#settings-2"/></svg></button>
   <button id="new" class="btn bg-page hover:bg-tint max-md:w-11 max-md:px-0 md:px-4"><svg class="i"><use href="/assets/icons.svg#rotate-ccw"/></svg><span id="newT" class="max-md:sr-only">Новый диалог</span></button>
 </header>
-<div class="flex-1 min-h-0 grid lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[288px_minmax(0,1fr)_360px]">
-  <nav class="hidden xl:block scroll p-4 pr-0" aria-label="Рестораны"><h2 id="rsT" class="font-bold text-lg px-3 pt-1 pb-2">Рестораны</h2><div id="rs" class="grid gap-1"></div></nav>
+<div id="room" class="flex-1 min-h-0 grid lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[288px_minmax(0,1fr)_360px]">
+  <nav id="side" class="hidden xl:block scroll p-4 pr-0" aria-label="Рестораны"><h2 id="rsT" class="font-bold text-lg px-3 pt-1 pb-2">Рестораны</h2><div id="rs" class="grid gap-1"></div></nav>
   <main class="flex flex-col min-h-0 min-w-0">
     <div id="log" class="scroll col flex-1 flex flex-col gap-3 py-5" role="log" aria-live="polite" tabindex="0" aria-label="Переписка"></div>
     <div id="dock" class="col grid grid-cols-[minmax(0,1fr)] gap-2 pt-2 pb-[max(14px,env(safe-area-inset-bottom))]">

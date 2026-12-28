@@ -89,7 +89,7 @@ export const server = createServer(async (req, res) => {
   try {
     if (req.method === 'GET' && PAGES[path]) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://thb.tildacdn.pro; frame-ancestors 'none'" }); return res.end(PAGES[path]); }
     if (req.method === 'GET' && /^\/assets\/cut\/\d+\.webp$/.test(path)) { let b; try { b = readFileSync(new URL('../public' + path, import.meta.url)); } catch { return json(res, 404, { error: 'not found' }); } res.writeHead(200, { 'content-type': 'image/webp', 'cache-control': 'public, max-age=604800' }); return res.end(b); }
-    if (req.method === 'GET' && ASSETS[path]) { res.writeHead(200, { 'content-type': ASSETS[path][1], 'cache-control': path.endsWith('.woff2') ? 'public, max-age=604800' : 'no-cache' }); return res.end(ASSETS[path][0]); }
+    if (req.method === 'GET' && ASSETS[path]) { res.writeHead(200, { 'content-type': ASSETS[path][1], 'cache-control': /\.(woff2|bin)$/.test(path) ? 'public, max-age=86400' : 'no-cache' }); return res.end(ASSETS[path][0]); }
     if (path === '/health') return json(res, 200, { ok: true, storage: redisOn ? 'redis' : 'memory', whatsapp: wa.waOn(), voice: voiceOn, llm: llmOn, model: llmStats });
 
     if (path === '/api/info') return json(res, 200, RESTAURANTS.map((r) => ({ name: r.name, about: [...WHY[r.name], toEn(WHY[r.name][0])], hours: hoursText(r.name), open: isOpen(r.name, nowMin()) })));

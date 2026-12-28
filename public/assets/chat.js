@@ -13,10 +13,11 @@ Object.assign(UI, {
   k_combo: ['Комбо', 'Комбо', 'Combos'], k_company: ['На компанию', 'Үлкен топқа', 'For a group'], k_main: ['Горячее', 'Ыстық тағам', 'Main dishes'], k_breakfast: ['Завтраки', 'Таңғы ас', 'Breakfast'], k_soup: ['Супы', 'Көжелер', 'Soups'], k_salad: ['Салаты', 'Салаттар', 'Salads'], k_snack: ['Закуски', 'Тіскебасар', 'Snacks'], k_side: ['Гарниры', 'Гарнирлер', 'Sides'], k_kids: ['Детям', 'Балаларға', 'For kids'], k_pastry: ['Выпечка', 'Пісірмелер', 'Pastry'], k_dessert: ['Десерты', 'Десерттер', 'Desserts'], k_bread: ['Хлеб', 'Нан', 'Bread'], k_sauce: ['Соусы', 'Тұздықтар', 'Sauces'], k_drink: ['Напитки', 'Сусындар', 'Drinks'],
   stage: ['Шаг # из 4: ', '4 қадамның #-і: ', 'Step # of 4: '], s1: ['выбираем блюда', 'тағам таңдау', 'choosing dishes'], s2: ['доставка и оплата', 'жеткізу және төлем', 'delivery and payment'], s3: ['проверьте заказ', 'тапсырысты тексеріңіз', 'check your order'], s4: ['у оператора', 'операторда', 'with the operator'],
   fresh: ['Новый диалог', 'Жаңа диалог', 'New chat'], rests: ['Рестораны', 'Мейрамханалар', 'Restaurants'], openNow: ['Сейчас открыто ресторанов: # из 8', 'Қазір 8 мейрамхананың #-і ашық', '# of 8 restaurants are open now'], open: ['Открыт', 'Ашық', 'Open'], closed: ['Закрыт', 'Жабық', 'Closed'], menu: ['Меню ', 'Мәзір ', 'Menu of '], hint: ['Например, хочу донер', 'Мысалы, донер керек', 'For example, I want a doner'], send: ['Отправить', 'Жіберу', 'Send'],
-  title: ['Что будете заказывать?', 'Не тапсырыс бересіз?', 'What would you like?'], intro: ['Выберите фото или напишите: блюдо, сколько вас, бюджет. Можно голосом.', 'Фотоны таңдаңыз немесе жазыңыз: тағам, неше адам, бюджет. Дауыспен де болады.', 'Pick a photo or type a dish, how many people and your budget. Voice works too.'],
+  title: ['Что будем есть?', 'Не жейміз?', 'What shall we eat?'], intro: ['Напишите или скажите блюдо, сколько вас и бюджет. Подберу из 8 ресторанов Актобе и передам заказ оператору.', 'Тағамды, неше адам екеніңізді және бюджетті жазыңыз не айтыңыз. Ақтөбенің 8 мейрамханасынан таңдап, тапсырысты операторға беремін.', 'Type or say a dish, how many of you and a budget. I will choose from 8 Aktobe restaurants and pass the order to the operator.'], cats: ['Чего хочется', 'Не қалайсыз', 'Browse by dish'], openOf: ['открыто # из 8', '8-ден # ашық', '# of 8 open'],
   proto: ['Это прототип: оплата имитируется, адрес пишите вымышленный. Голосовые распознаёт Google Gemini, запись мы не храним. Фото блюд: aktobefood.kz.', 'Бұл прототип: төлем имитация, ойдан шығарылған мекенжай жазыңыз. Дауысты Google Gemini таниды, жазбаны сақтамаймыз. Тағам фотолары: aktobefood.kz.', 'This is a prototype: payment is simulated, please use a made-up address. Voice is transcribed by Google Gemini, we do not keep the recording. Dish photos: aktobefood.kz.'],
   mic: ['Сказать голосом', 'Дауыспен айту', 'Speak'], rec: ['Говорите', 'Айтыңыз', 'Speak now'], recSend: ['Отправить голосовое', 'Дауысты жіберу', 'Send voice message'], recStop: ['Отменить запись', 'Жазуды тоқтату', 'Cancel recording'], heard: ['Слушаю запись…', 'Жазбаны тыңдап жатырмын…', 'Listening…'],
   denied: ['Нет доступа к микрофону. Разрешите его в настройках браузера или напишите текстом.', 'Микрофонға рұқсат жоқ. Браузер баптауында рұқсат беріңіз немесе мәтінмен жазыңыз.', 'No microphone access. Allow it in the browser settings or type your message.'],
+  play: ['Включить анимацию', 'Анимацияны қосу', 'Play animation'], pause: ['Остановить анимацию', 'Анимацияны тоқтату', 'Pause animation'],
   zoom: ['Увеличить фото', 'Фотоны үлкейту', 'Zoom photo'],
   unheard: ['Не расслышал. Скажите ещё раз, ближе к микрофону, или напишите текстом.', 'Естімей қалдым. Микрофонға жақынырақ қайталаңыз немесе мәтінмен жазыңыз.', 'I did not catch that. Please say it again closer to the microphone, or type it.'], voiceDown: ['Сейчас не получается распознать голос. Напишите, пожалуйста, текстом.', 'Қазір дауысты тани алмай тұрмын. Мәтінмен жазыңызшы.', 'I cannot transcribe voice right now. Please type your message.'],
 });
@@ -44,7 +45,7 @@ const cutPic = (p, w, c) => {
   im.alt = ''; im.decoding = 'async'; im.loading = 'lazy'; im.draggable = false; im.onload = () => box.classList.add('in'); im.onerror = () => box.replaceWith(blank(c)); im.src = shotUrl(p, px(w / Math.max(bw, 0.45))); return box;
 };
 const pic = (p, w, c = '') => { if (!p) return blank(c); if (CUT[p]) return cutPic(p, w, c); const e = el('img', 'ph ' + c); e.alt = ''; e.onload = () => { if (!calm.matches && !e.dataset.in) { e.dataset.in = '1'; lib.animate(e, { opacity: [0, 1] }, { duration: 0.25 }); } }; e.decoding = 'async'; e.loading = 'lazy'; e.draggable = false; e.onerror = () => e.replaceWith(blank(c)); e.src = shotUrl(p, px(w)); return e; };
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const calm = { get matches() { return mkCalm.on(); } }; // движение отключено на устройстве или кнопкой на герое
 // эмблема прямо в разметке, чтобы лепестки могли загораться по одному
 const PETAL = 'M0-7.2C3.6-9.6 5.3-13 5.3-16.2A5.3 5.3 0 0 0-5.3-16.2C-5.3-13-3.6-9.6 0-7.2Z';
 function thinking() { const d = el('div', 'm b think'); d.innerHTML = `<svg viewBox="8 6 48 49" aria-hidden="true"><circle cx="32" cy="30.7" r="24" fill="#17181a"/><g transform="translate(32 30.7)">${Array.from({ length: 8 }, (_, i) => `<path class="p p${i}" d="${PETAL}" transform="rotate(${i * 45})" fill="${i === 1 ? '#ff5a36' : '#ffbe1a'}"/>`).join('')}<circle r="3.6" fill="#fff"/></g></svg>`; d.append(el('span', '', t('typing'))); return d; }
@@ -214,7 +215,7 @@ function party() {
   requestAnimationFrame(() => { const p = s.querySelector('use'); if (!calm.matches && p) lib.animate(s, { transform: ['scale(0)', 'scale(1.25)', 'scale(1)'] }, { duration: 0.5 }); });
 }
 async function send(text, act, audio) {
-  text = text.trim(); if (!text || busy) return; busy = true; sheet(false); $('hello')?.remove(); quick(); let wait; if (audio) { bubble(text, 'u'); wait = log.lastChild; } else add({ t: text, c: 'u' });
+  text = text.trim(); if (!text || busy) return; busy = true; sheet(false); leave(); quick(); let wait; if (audio) { bubble(text, 'u'); wait = log.lastChild; } else add({ t: text, c: 'u' });
   const w = thinking(); log.append(w); down();
   try {
     const r = audio ? await fetch('/api/voice?id=' + S.id, { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: audio }) : await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: S.id, text, act }) }); const j = await r.json(); w.remove(); wait?.remove();
@@ -237,7 +238,7 @@ async function toWav(blob) {
 }
 let rec = null;
 async function record() {
-  if (busy || rec) return; rec = {}; let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch { rec = null; $('hello')?.remove(); add({ t: t('denied'), c: 'b' }); return; }
+  if (busy || rec) return; rec = {}; let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch { rec = null; leave(); add({ t: t('denied'), c: 'b' }); return; }
   const m = new MediaRecorder(stream), parts = [], from = Date.now(); let ok = false; m.ondataavailable = (e) => parts.push(e.data);
   const time = el('b', 'tabular-nums', '0:00'), stop = (send) => { ok = send; if (m.state !== 'inactive') m.stop(); };
   const no = button('step w-13! h-13!', () => stop(false), icon('x')), yes = button('grid place-items-center w-13 h-13 rounded-xl bg-saf text-coal hover:bg-[#ffcc4d] flex-none', () => stop(true), icon('arrow-up')); no.setAttribute('aria-label', t('recStop')); yes.setAttribute('aria-label', t('recSend'));
@@ -245,43 +246,75 @@ async function record() {
   const tick = setInterval(() => { const s = Math.floor((Date.now() - from) / 1000); time.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; if (s >= 60) stop(true); }, 250);
   m.onstop = async () => {
     clearInterval(tick); stream.getTracks().forEach((x) => x.stop()); bar.remove(); $('f').hidden = false; rec = null; if (!ok) return;
-    try { const { wav, quiet } = await toWav(new Blob(parts, { type: m.mimeType })); if (quiet) { $('hello')?.remove(); add({ t: t('unheard'), c: 'b' }); } else send(t('heard'), null, wav); } catch { add({ t: t('voiceDown'), c: 'b' }); }
+    try { const { wav, quiet } = await toWav(new Blob(parts, { type: m.mimeType })); if (quiet) { leave(); add({ t: t('unheard'), c: 'b' }); } else send(t('heard'), null, wav); } catch { add({ t: t('voiceDown'), c: 'b' }); }
   };
   $('f').hidden = true; $('f').after(bar); yes.focus(); m.start();
 }
 if (navigator.mediaDevices?.getUserMedia && window.MediaRecorder) $('mic').onclick = record; else $('mic').hidden = true;
 
 // ---------- начало ----------
-// Приветствие при первом входе: гость выбирает язык одним нажатием, рядом едут настоящие блюда группы
-const WALL = [["tild6539-6634-4038-a165-643139613464/0fe92920c1f01ca86947.jpg","tild3737-6564-4365-b661-346437353438/ec383da3fe9dc3cfdcab.jpg","tild6636-3063-4639-b732-666330353864/6517a3d8d33251d1d72b.jpg","tild6333-6165-4230-a438-613561326164/7ef3471bd9405f875232.jpg"],["tild6630-6238-4634-a362-376633376136/4a681a2b190fdd64ac66.jpg","tild6136-3331-4537-b763-363861616261/1248b4516e6cc187800e.jpg","tild3161-6331-4262-b735-653461313565/0f2368e90142d3eb17ce.jpg","tild3334-6232-4262-b332-383464613630/0f7967f99e38194f9b0a.jpg"],["tild3462-3265-4635-b863-653439343636/_.jpg","tild3436-3234-4261-b865-663865383936/8b637ef81e28f4717a9f.jpg","tild6435-3533-4766-b366-363130323464/9bacbcdf8267890d871c.jpg","tild3339-3062-4336-b036-633631396261/efa3a3bca00859e707f1.jpg"]];
+// Герой страницы: барсёнок-повар из Blender (scripts/hero.py). Кадры лежат одним файлом, рисуем их на canvas:
+// сначала появление (0-39), потом бесконечная петля (40-111). Прозрачность и точная стыковка работают во всех браузерах.
+const guide = (() => {
+  const IN = 40, LOOP = 72, FPS = 24, still = el('img', 'still'), c = el('canvas'), sw = button('sw', () => { mkCalm.set(!calm.matches); label(); if (!calm.matches) load(); }), box = el('div', 'guide', still, c, sw); c.setAttribute('aria-hidden', 'true'); still.alt = '';
+  const label = () => { const k = calm.matches ? 'play' : 'pause'; sw.replaceChildren(icon(k)); sw.setAttribute('aria-label', t(k)); sw.title = t(k); }; still.src = '/assets/hero.webp'; still.hidden = true;
+  let frames = null, busy = false, last = 0, at = 0, shown = -1, wait = false; const g = c.getContext('2d');
+  const draw = async (i) => { wait = true; try { const b = await createImageBitmap(frames[i]); if (c.width !== b.width) { c.width = b.width; c.height = b.height; } g.clearRect(0, 0, c.width, c.height); g.drawImage(b, 0, 0); b.close(); shown = i; still.hidden = true; } catch { /* кадр пропускаем */ } wait = false; };
+  const tick = (now) => {
+    requestAnimationFrame(tick); const d = Math.min(now - last, 100); last = now; if (wait || calm.matches || document.hidden || !box.isConnected) return; const y = box.getBoundingClientRect(); if (y.bottom < 0 || y.top > innerHeight || !y.width) return;
+    at += d / 1000; const f = Math.floor(at * FPS), i = f < IN + LOOP ? Math.max(0, f) : IN + ((f - IN) % LOOP); if (i !== shown) draw(i);
+  };
+  const load = () => {
+    if (frames || busy) return; busy = true; const late = setTimeout(() => { still.hidden = false; }, 2500);
+    fetch(`/assets/hero-${innerWidth >= 820 ? 'l' : 's'}.bin`).then((r) => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then((b) => {
+      const n = new Uint32Array(b, 0, 1)[0], size = new Uint32Array(b, 4, n); let p = 4 + n * 4; frames = [...size].map((s) => { const x = new Blob([new Uint8Array(b, p, s)], { type: 'image/webp' }); p += s; return x; });
+      clearTimeout(late); last = performance.now(); requestAnimationFrame(tick);
+    }).catch(() => { clearTimeout(late); still.hidden = false; busy = false; });
+  };
+  // просили меньше движения или экономить трафик: показываем один кадр, анимация по кнопке
+  if (navigator.connection?.saveData && !mkCalm.asked()) mkCalm.set(true, true); if (calm.matches) still.hidden = false; else load();
+  label(); box.label = label;
+  return box;
+})();
+// Приветствие при первом входе: гость выбирает язык одним нажатием, барсёнок переезжает на главную
 function intro() {
-  const d = $('intro'), mine = L(), cols = WALL.map((c) => el('div', '', ...[...c, ...c].map((p) => { const e = pic(p, 240); e.loading = 'eager'; return e; }))), wall = el('div', 'wall', ...cols); wall.setAttribute('aria-hidden', 'true');
-  const go = (k) => { try { localStorage.mkIn = '1'; } catch { /* приватный режим */ } setLang(k); d.classList.add('bye'); setTimeout(() => { d.close(); d.classList.remove('bye'); d.replaceChildren(); }, 280); };
-  const mark = el('img', 'w-12 h-12'); mark.src = '/assets/emblem-app.svg'; mark.alt = ''; mark.style.borderRadius = '12px';
-  const box = el('div', 'hey', el('div', 'flex items-center gap-3 font-semibold text-lg mb-5 sm:mb-8', mark, 'MK Family'), el('h2', 'text-balance', t('hey')), el('p', 'text-[#c9cbcf] mt-3 mb-6 sm:text-lg text-pretty', t('hey2')), el('div', 'grid gap-2.5', ...LANGS.map(([k], i) => button('enter' + (i === mine ? ' on' : ''), () => go(k), UI.enter[i], icon('arrow-right')))));
-  d.replaceChildren(box, wall); d.oncancel = (e) => { e.preventDefault(); go(S.lang || 'ru'); }; d.showModal(); d.querySelector('.enter.on').focus({ preventScroll: true });
-  if (calm.matches) return;
-  cols.forEach((c, i) => lib.animate(c, { transform: i % 2 ? ['translateY(calc(-50% - 6px))', 'translateY(0)'] : ['translateY(0)', 'translateY(calc(-50% - 6px))'] }, { duration: 60 + i * 12, repeat: Infinity, ease: 'linear' }));
-  lib.animate([...box.children], { opacity: [0, 1], transform: ['translateY(14px)', 'none'] }, { duration: 0.5, delay: lib.stagger(0.07), ease: 'easeOut' });
+  const d = $('intro'), mine = L();
+  const go = (k) => { try { localStorage.mkIn = '1'; } catch { /* приватный режим */ } const next = () => { d.close(); d.replaceChildren(); setLang(k); }; if (document.startViewTransition && !calm.matches) document.startViewTransition(next); else next(); };
+  const mark = el('img', 'w-12 h-12'); mark.src = '/assets/emblem.svg'; mark.alt = '';
+  const box = el('div', 'hey', el('div', 'flex items-center gap-3 font-bold text-xl mb-5 sm:mb-8', mark, 'MK Family'), el('h2', 'text-balance', t('hey')), el('p', 'mt-3 mb-6 sm:text-lg text-pretty', t('hey2')), el('div', 'grid gap-2.5', ...LANGS.map(([k], i) => button('enter' + (i === mine ? ' on' : ''), () => go(k), UI.enter[i], icon('arrow-right')))));
+  d.replaceChildren(box, guide); d.oncancel = (e) => { e.preventDefault(); go(S.lang || 'ru'); }; d.showModal(); d.querySelector('.enter.on').focus({ preventScroll: true });
+  if (!calm.matches) lib.animate([...box.children], { opacity: [0, 1], transform: ['translateY(14px)', 'none'] }, { duration: 0.5, delay: lib.stagger(0.07), ease: 'easeOut' });
 }
 const CRAVE = [["tild3462-3265-4635-b863-653439343636/_.jpg","Донер","Донер","Doner"],["tild6462-3330-4037-b239-636662613538/a082ca2c04ee2707c2a7.png","Роллы","Роллдар","Rolls"],["tild3436-3234-4261-b865-663865383936/8b637ef81e28f4717a9f.jpg","Плов","Палау","Plov"],["tild3165-3666-4966-b133-353134396332/0e2343e25c76ba82694d.png","Бургер","Бургер","Burger"],["tild3737-6564-4365-b661-346437353438/ec383da3fe9dc3cfdcab.jpg","Шашлык","Кәуап","Shashlik"],["tild6238-3830-4332-b934-663833323861/ca3c0b1536283cc7e93f.jpg","Суп","Көже","Soup"],["tild6231-6234-4335-a362-346263386665/7e38272b2dbe68dde1c2.png","Десерт","Десерт","Dessert"],["tild6266-3364-4931-b530-396161613632/1af808ca4e700beada97.png","Кофе","Кофе","Coffee"]];
 const L = () => ({ kz: 1, en: 2 }[S.lang] || 0), want = (n) => [`Хочу ${n.toLowerCase()}`, `Маған ${n.toLowerCase()} керек`, `I want ${n.toLowerCase()}`][L()];
-const ASK = ['Хочу что-нибудь азиатское, нас двое, до 7 000 ₸', 'Маған екі адамға бірдеңе, ащы емес', 'Something Asian for two, not spicy, up to 8 000 ₸'];
+const CHIPS = [
+  ['users', 'Азиатское на двоих до 7 000 ₸', 'Екі адамға азиялық тағам, 7 000 ₸ дейін', 'Asian for two, up to 7 000 ₸'],
+  ['utensils', 'Казахская кухня на шестерых', 'Алты адамға қазақ тағамы', 'Kazakh food for 6 people'],
+  ['receipt-text', 'Обед на 12 человек до 40 000 ₸', '12 адамға түскі ас, 40 000 ₸ дейін', 'Lunch for 12 people, up to 40 000 ₸'],
+];
+// главная: поле ввода стоит в баннере, а когда начинается переписка, возвращается под чат
+const home = () => document.body.classList.contains('home');
+function leave() { if (!home()) return; $('dock').append($('f')); if ($('rec')) $('f').after($('rec')); document.body.classList.remove('home'); $('hello')?.remove(); }
 function hello() {
-  log.replaceChildren(); S = { id: mk(), h: [], q: [], cart: null, lang: S.lang }; labels(); cart(null); save();
-  const h = el('section', 'w-full my-auto py-1', el('h2', 'text-[28px] sm:text-4xl font-extrabold leading-tight tracking-tight text-balance', t('title')), el('p', 'text-mut mt-2 mb-6 max-w-[56ch]', t('intro')),
-    el('div', 'grid grid-cols-4 gap-x-2.5 gap-y-4 sm:gap-x-4', ...CRAVE.map(([p, ...n]) => button('crave group text-center font-semibold max-sm:text-[14px]', () => send(want(n[L()])), el('div', 'overflow-hidden rounded-3xl mb-1.5', pic(p, 170, 'w-full aspect-square group-hover:scale-105 transition-transform duration-300')), n[L()]))),
-    el('div', 'mt-6 border-t border-line', ...ASK.map((t) => button('flex w-full items-center justify-between gap-3 text-left border-b border-line hover:text-mut min-h-12 py-2.5', () => send(t), t.replace(/(\d) (?=\d{3}|₸)/g, '$1\u00a0'), icon('arrow-right', 'i text-mut')))),
-    el('div', 'strip mt-5 xl:hidden', ...rests.map((r) => button('rest', () => openPlace(r), pic(REST[r.name], 172), el('span', 'block p-3', el('b', 'block leading-tight truncate', r.name), el('span', 'block text-[14px] mt-0.5 ' + (r.open ? 'text-mut' : 'text-bad font-semibold'), r.open ? r.hours : t('closed')))))),
-    el('p', 'text-[14px] text-mut mt-4', t('proto')));
-  h.id = 'hello'; log.append(h); log.scrollTop = 0;
+  const f = $('f'), typing = document.activeElement === $('t'), first = !home();
+  S = { id: mk(), h: [], q: [], cart: null, lang: S.lang }; document.body.classList.add('home'); labels(); cart(null); save(); const l = L();
+  const slot = el('div', 'slot'), lane = el('div', 'lane', ...rests.map((r) => button('rest', () => openPlace(r), el('span', 'block relative', pic(REST[r.name], 300), el('span', 'hours' + (r.open ? '' : ' shut'), icon('clock', 'i w-4! h-4!'), r.open ? r.hours : t('closed'))), el('span', 'block p-4', el('b', 'block text-lg leading-tight', r.name), el('span', 'block text-[15px] mt-1 text-mut line-clamp-2', r.about[l])))));
+  const view = el('div', 'emb', lane), prev = button('arrow', () => e.scrollPrev(), icon('chevron-left')), next = button('arrow', () => e.scrollNext(), icon('chevron-right')); prev.setAttribute('aria-label', t('back')); next.setAttribute('aria-label', t('next'));
+  const hero = el('div', 'banner', el('div', 'say', el('h2', 'text-balance', t('title')), el('p', 'text-pretty', t('intro')), slot, el('div', 'asks', ...CHIPS.map(([i, ...n]) => button('ask', () => send(n[l]), icon(i, 'i w-4.5! h-4.5!'), n[l].replace(/(\d) (?=\d{3}|₸)/g, '$1\u00a0'))))), $('intro').open ? null : guide);
+  const h = el('section', 'w-full', hero,
+    el('h3', 'part', t('cats')), el('div', 'cats', ...CRAVE.map(([p, ...n]) => button('crave group', () => send(want(n[l])), el('span', 'block overflow-hidden rounded-3xl mb-2', pic(p, 170, 'w-full aspect-square group-hover:scale-105 transition-transform duration-300')), n[l]))),
+    rests.length > 0 && el('div', 'flex items-center gap-3', el('h3', 'part', t('rests')), el('span', 'text-mut mt-6', t('openOf').replace('#', rests.filter((r) => r.open).length)), el('div', 'flex gap-2 ml-auto mt-6 max-sm:hidden', prev, next)), rests.length > 0 && view,
+    el('p', 'text-[14px] text-mut mt-6', t('proto')));
+  h.id = 'hello'; log.replaceChildren(h); slot.append(f); if ($('rec')) f.after($('rec')); if (typing) $('t').focus({ preventScroll: true }); if (first) log.scrollTop = 0;
+  if (!rests.length) return;
+  const e = lib.Embla(view, { align: 'start', dragFree: true, containScroll: 'trimSnaps' }), sync = () => { prev.disabled = !e.canScrollPrev(); next.disabled = !e.canScrollNext(); }; e.on('select', sync).on('reInit', sync).on('scroll', sync); sync();
 }
 $('new').onclick = () => { if (!busy && !rec) hello(); };
 // подписи вокруг чата: язык меняется переключателем или сам, когда гость пишет на другом языке
 const place = (r, before) => button('row hover:bg-card!', () => { before?.(); openPlace(r); }, badge(r.name), el('div', 'min-w-0', el('b', 'block leading-snug', r.name), el('span', 'block text-[14px] leading-snug text-mut', r.about[L()].split(':')[0]), el('span', `block text-[14px] ${r.open ? 'text-mut' : 'text-bad font-semibold'}`, r.open ? r.hours : `${t('closed')}, ${r.hours}`)));
 function setLang(k) { S.lang = k; save(); if (S.h.length) { cart(S.cart); labels(); } else hello(); }
 function labels() {
-  document.documentElement.lang = S.lang === 'kz' ? 'kk' : S.lang || 'ru'; $('newT').textContent = t('fresh'); $('rsT').textContent = $('placesT').textContent = t('rests'); $('prefsB').setAttribute('aria-label', t('prefs')); themes(); $('t').placeholder = t('hint'); $('go').setAttribute('aria-label', t('send')); $('mic').setAttribute('aria-label', t('mic')); $('mic').title = t('mic');
+  document.documentElement.lang = S.lang === 'kz' ? 'kk' : S.lang || 'ru'; guide.label(); $('newT').textContent = t('fresh'); $('rsT').textContent = $('placesT').textContent = t('rests'); $('prefsB').setAttribute('aria-label', t('prefs')); themes(); $('t').placeholder = t('hint'); $('go').setAttribute('aria-label', t('send')); $('mic').setAttribute('aria-label', t('mic')); $('mic').title = t('mic');
   segment($('lang'), LANGS, S.lang || 'ru', setLang);
   if (!rests.length) return; $('openNow').textContent = t('openNow').replace('#', rests.filter((r) => r.open).length);
   $('rs').replaceChildren(...rests.map((r) => place(r)));
