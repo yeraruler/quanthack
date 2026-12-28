@@ -1,4 +1,5 @@
 // Требования кейса и примеры жюри
+import { parse } from '../src/nlu.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { talk, at } from './helpers.js';
@@ -108,3 +109,8 @@ test('«нельзя» и «не переносит»: ингредиент ис
   }
 });
 test('кнопка «Без добавок»: отказ, а не название блюда', () => { const a = talk('15:00', 'хочу донер', 'Оформить', 'Без добавок'); assert.match(a.text, /Хорошо, без добавок/); assert.equal(a.s.notes.length, 0); });
+
+test('«что-нибудь ташкентское» это узбекская кухня, а не напиток с таким названием', () => {
+  for (const t of ['что-нибудь ташкентское на двоих до 8000', 'братан, сообрази на двоих чего-нибудь ташкентского, косарей восемь']) { const r = parse(t); assert.equal(r.dishes.length, 0, t); assert.ok(JSON.stringify(r.cuisine).includes('uzbek'), t); }
+  assert.ok(parse('айс-ти ташкентский').dishes.length, 'сам напиток по названию находится');
+});

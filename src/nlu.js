@@ -234,7 +234,8 @@ export function parse(raw0, ctx = {}) {
   if (/[a-z]{2,}\s+[a-z]{2,}/i.test(raw0) && !/[а-яёәғқңөұүһі]/i.test(String(raw0).replace(/(?:тенге|теңге|тг)/gi, ''))) raw0 = String(raw0).replace(/(?:тенге|теңге|тг)/gi, 'tenge');
   const button = KZ_BACK.get(keyKz(raw0)); if (button) return Object.assign(parse(button, ctx), { raw: String(raw0).trim().slice(0, 1000), kz: 3, ru: 0, en: 0 });
   const en = fromEn(raw0, ctx), raw = en ? en.text : raw0; // английскую фразу читаем тем же разбором
-  const src = String(raw).replace(/\s+/g, ' ').trim().slice(0, 1000);
+  // «что-нибудь ташкентское» это кухня, а не «Айс-ти ташкентский»
+  const src = String(raw).replace(/((?:ч[её]го|что|че|чё)[\s-]*(?:нибудь|нить|то|либо)\s+)(?:по-)?ташкентск[а-я]*/gi, '$1узбекское').replace(/\s+/g, ' ').trim().slice(0, 1000);
   let s = norm(src);
   const p = { raw: en ? String(raw0).trim().slice(0, 1000) : src, en: en ? (en.strong ? 2 : en.weak ? 1 : 0.5) : 0, n: s, dishes: [], exclude: [], allergens: [], unknownIng: [] };
   const blank = (m, i) => { s = s.slice(0, i) + ' '.repeat(m.length) + s.slice(i + m.length); };
