@@ -1,0 +1,65 @@
+@import "tailwindcss" source(none);
+@source "../public/*.html";
+@source "../public/assets/*.js";
+
+@font-face { font-family: Onest; src: url(/assets/onest-cyrillic-ext.woff2) format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F; }
+@font-face { font-family: Onest; src: url(/assets/onest-cyrillic.woff2) format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: Onest; src: url(/assets/onest-latin-ext.woff2) format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0; }
+@font-face { font-family: Onest; src: url(/assets/onest-latin.woff2) format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+2000-206F, U+20AC, U+2191, U+2193, U+2212; }
+
+@theme {
+  --font-sans: Onest, "Segoe UI", system-ui, sans-serif;
+  --color-ink: #10272a; --color-mut: #566c6e; --color-line: #dfe7e5; --color-page: #eef3f1; --color-soft: #f5f8f7;
+  --color-deep: #0d3b3f; --color-brand: #0b6e6b; --color-brand-dark: #08524f; --color-tint: #dff0ec;
+  --color-saf: #f7b92e; --color-saf-soft: #fff3d3; --color-ok: #18744a; --color-bad: #a8321a;
+}
+@utility btn { @apply inline-flex items-center justify-center gap-2 rounded-full px-5 min-h-11 font-semibold transition-colors; }
+@layer base {
+  html, body { height: 100%; }
+  body { font-size: 16px; line-height: 1.45; color: var(--color-ink); background: var(--color-page); }
+  button { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--color-saf); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+}
+@layer components {
+  .i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .t-apricot { background: #ffe2c4; color: #8f4300; } .t-rose { background: #fddcdc; color: #9c2a35; } .t-butter { background: #fdeeb5; color: #735600; }
+  .t-mint { background: #d3efdf; color: #14613e; } .t-sky { background: #d5eafa; color: #1a5683; }
+  .btn-main { @apply btn bg-brand text-white hover:bg-brand-dark; }
+  .btn-line { @apply btn bg-white text-brand border border-line hover:border-brand; }
+  .scroll { overflow-y: auto; scrollbar-width: thin; scrollbar-color: #c3d1ce transparent; overscroll-behavior: contain; }
+
+  /* сообщения */
+  .m { @apply rounded-3xl px-4 py-3 whitespace-pre-wrap; max-width: min(88%, 600px); overflow-wrap: anywhere; animation: up .22s ease-out; }
+  .m.b { @apply self-start bg-white rounded-bl-md shadow-sm; } .m.u { @apply self-end bg-brand text-white rounded-br-md; }
+  .m.ord { background: #dcf3e6; } .m.ev { background: var(--color-saf-soft); }
+  .it { @apply flex justify-between gap-4 py-1.5 whitespace-normal border-b border-line; } .it span:last-child { @apply font-semibold whitespace-nowrap tabular-nums; }
+  .dots { @apply flex gap-1.5 py-4; } .dots i { width: 7px; height: 7px; border-radius: 50%; background: #8aa5a3; animation: dot 1s infinite; } .dots i:nth-child(2) { animation-delay: .15s; } .dots i:nth-child(3) { animation-delay: .3s; }
+
+  /* окно выбора */
+  .win { @apply self-start bg-white rounded-3xl shadow-sm p-4; width: min(100%, 680px); animation: up .28s ease-out; }
+  .grid-d { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 255px), 1fr)); gap: 10px; }
+  .d { @apply relative flex flex-col rounded-2xl border border-line p-3 text-left bg-white transition-shadow; } .d:hover { box-shadow: 0 6px 20px #0d3b3f1f; }
+  .d.on { border-color: var(--color-brand); box-shadow: inset 0 0 0 1px var(--color-brand); }
+  .d .tile { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; flex: none; } .d .tile .i { width: 27px; height: 27px; stroke-width: 1.8; }
+  .d p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .d .pick { @apply btn px-4 bg-tint text-brand-dark hover:bg-brand hover:text-white; font-size: 15px; } .d.on .pick { @apply bg-brand text-white; }
+  @media (max-width: 640px) { .win { width: 100%; } .win .grid-d { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -16px; padding: 2px 16px 6px; scroll-padding: 16px; scrollbar-width: none; } .win .d { flex: 0 0 78%; scroll-snap-align: start; } }
+  dialog#all { width: min(860px, 100%); max-height: 88dvh; margin: auto; border: 0; padding: 0; border-radius: 28px; background: #fff; color: inherit; }
+  dialog#all::backdrop { background: #0d3b3f99; } dialog#all[open] { display: flex; flex-direction: column; animation: up .25s ease-out; }
+  @media (max-width: 640px) { dialog#all { margin: auto 0 0; max-width: none; border-radius: 28px 28px 0 0; } }
+
+  .track { height: 8px; border-radius: 4px; background: var(--color-tint); overflow: hidden; } .track i { display: block; height: 100%; background: var(--color-saf); border-radius: 4px; transition: width .45s ease; } .track.full i { background: var(--color-ok); }
+  .step { @apply grid place-items-center rounded-full bg-tint text-brand-dark hover:bg-brand hover:text-white transition-colors; width: 36px; height: 36px; } .step .i { width: 17px; height: 17px; }
+
+  /* панель */
+  .tab { @apply flex items-center gap-3 rounded-2xl px-4 min-h-12 font-semibold text-left; color: #c5dcda; } .tab:hover { background: #164a4e; } .tab.on { background: #fff; color: var(--color-ink); }
+  .badge { @apply rounded-full px-2 font-bold bg-saf text-ink tabular-nums; font-size: 13px; line-height: 22px; }
+  .st { @apply rounded-full px-3 py-1 font-semibold; font-size: 13px; background: #e3ece9; } .st.new { background: #fde7ad; } .st.cooking { background: #d5eafa; } .st.sent { background: #e2defa; } .st.done { background: #d3efdf; } .st.cancelled { background: #f7d9d3; }
+  .field { @apply rounded-2xl border border-line bg-white px-4 min-h-12; }
+  .chip { @apply rounded-full px-4 min-h-10 font-semibold border border-line bg-white; font-size: 15px; } .chip.on { @apply bg-deep text-white border-deep; }
+  .row { @apply flex gap-3 items-start w-full text-left rounded-2xl p-3; } .row:hover { background: var(--color-soft); } .row.on { background: var(--color-tint); }
+}
+@keyframes up { from { opacity: 0; transform: translateY(10px); } }
+@keyframes dot { 50% { opacity: .3; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

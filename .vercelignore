@@ -1,0 +1,12 @@
+.env
+.env.*
+.git
+.vscode
+var
+docs
+test
+scripts
+ui
+node_modules
+*.log
+.vercel

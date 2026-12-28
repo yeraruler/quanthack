@@ -1,0 +1,22 @@
+{
+  "name": "mk-family-guide",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "AI-гид по ресторанам MK Family: WhatsApp, веб-чат и панель ресторана",
+  "engines": {
+    "node": ">=22.9"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/server.js",
+    "test": "node --test",
+    "check-ai": "node --env-file=.env scripts/check-ai.mjs",
+    "ui": "node scripts/ui.mjs"
+  },
+  "devDependencies": {
+    "@fontsource-variable/onest": "^6.0.1",
+    "@tailwindcss/cli": "^4.3.5",
+    "lucide-static": "^1.96.0",
+    "tailwindcss": "^4.3.5"
+  }
+}
