@@ -15,7 +15,7 @@
   <main class="flex flex-col min-h-0 min-w-0">
     <button id="mini" hidden class="lg:hidden bg-white border-b border-line w-full text-left px-4 py-2.5"></button>
     <div id="log" class="scroll flex-1 flex flex-col gap-3 px-4 sm:px-8 py-5" role="log" aria-live="polite" tabindex="0" aria-label="Переписка"></div>
-    <form id="f" class="flex gap-2 px-4 sm:px-8 pt-2 pb-4"><input id="t" class="flex-1 min-w-0 rounded-full bg-white border border-line px-5 min-h-13 placeholder:text-mut" enterkeyhint="send" autocomplete="off" maxlength="600" placeholder="Например, хочу донер" aria-label="Сообщение"><button class="grid place-items-center w-13 h-13 rounded-full bg-saf hover:bg-[#ffcb57] flex-none" aria-label="Отправить"><svg class="i"><use href="/assets/icons.svg#arrow-up"/></svg></button></form>
+    <form id="f" class="flex gap-2 px-4 sm:px-8 pt-2 pb-4"><input id="t" class="flex-1 min-w-0 rounded-full bg-white border border-line px-5 min-h-13 placeholder:text-mut" enterkeyhint="send" autocomplete="off" maxlength="600" placeholder="Например, хочу донер" aria-label="Сообщение"><button id="mic" type="button" class="grid place-items-center w-13 h-13 rounded-full bg-tint text-brand-dark hover:bg-brand hover:text-white transition-colors flex-none" aria-label="Сказать голосом"><svg class="i"><use href="/assets/icons.svg#mic"/></svg></button><button id="go" class="grid place-items-center w-13 h-13 rounded-full bg-saf hover:bg-[#ffcb57] flex-none" aria-label="Отправить"><svg class="i"><use href="/assets/icons.svg#arrow-up"/></svg></button></form>
   </main>
   <aside id="cart" class="scroll max-lg:hidden p-4 lg:pl-0" aria-label="Ваш заказ"></aside>
 </div>

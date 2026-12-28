@@ -13,6 +13,7 @@ import { isOpen, hoursText, nowMin, when } from './hours.js';
 import { parse, mergeParsed } from './nlu.js';
 import { understand, llmOn, llmStats } from './llm.js';
 import * as wa from './whatsapp.js';
+import { transcribe, voiceOn, AUDIO } from './voice.js';
 import { db, lock, durable, redisOn } from './db.js';
 
 const PORT = Number(process.env.PORT || 3000);
@@ -36,11 +37,11 @@ function cartView(s) {
 }
 
 // Пишем переписку в панель. Адрес и номера скрываем до записи.
-function record(store, s, before, text, parsed, r, act) {
+function record(store, s, before, text, parsed, r, act, voice) {
   const maybeAddress = before.askedAddress && !act && !s.d.address && !parsed.type && !parsed.pay && !parsed.time && !parsed.dishes.length && !parsed.yes && !parsed.no;
   let guest = parsed?.address ? hide(text, parsed.address) : hide(text, s.d.address);
   if (maybeAddress || (parsed?.address && guest === text)) guest = '[адрес скрыт]';
-  store.say(s.mask, s.channel, 'guest', guest);
+  store.say(s.mask, s.channel, 'guest', (voice ? '🎤 ' : '') + guest);
   const c = store.say(s.mask, s.channel, 'bot', hide(r.text, s.d.address), r.cards && { cards: r.cards.ids.length });
   if (s.home) c.cafe = s.home;
   c.rests = [...new Set([...(c.rests || []), ...s.cart.map((x) => BY_ID[x.id].restaurant)])]; // по каким кафе был разговор
@@ -48,7 +49,7 @@ function record(store, s, before, text, parsed, r, act) {
   if (store.data.requests[0] !== before.request) c.need = true;
 }
 
-export const reply = (id, channel, text, act) => lock('s:' + id, async () => { // сообщения одного гостя обрабатываем строго по очереди
+export const reply = (id, channel, text, act, voice) => lock('s:' + id, async () => { // сообщения одного гостя обрабатываем строго по очереди
   let s = await db.session(id); const fresh = !s;
   if (fresh) { s = newSession(id, channel, channel === 'whatsapp' ? wa.cafeOf(id.split(':')[1]) : null); s.mask = Store.mask(id); }
   s.last = Date.now();
@@ -67,7 +68,7 @@ export const reply = (id, channel, text, act) => lock('s:' + id, async () => { /
     if (fresh) store.stat('dialogs');
     const before = { askedAddress: s.await.includes('address'), request: store.data.requests[0] };
     const x = act ? handle(s, text, { store, act }) : handle(s, text, { store, parsed, offtopic: off });
-    record(store, s, before, text, parsed, x, act); return x;
+    record(store, s, before, text, parsed, x, act, voice); return x;
   }, s);
   return { text: r.text, buttons: r.buttons, cards: cardsView(r.cards, s.lang), cart: channel === 'web' ? cartView(s) : undefined, order: r.order ? r.order.no : undefined };
 });
@@ -87,7 +88,7 @@ export const server = createServer(async (req, res) => {
   try {
     if (req.method === 'GET' && PAGES[path]) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'" }); return res.end(PAGES[path]); }
     if (req.method === 'GET' && ASSETS[path]) { res.writeHead(200, { 'content-type': ASSETS[path][1], 'cache-control': path.endsWith('.woff2') ? 'public, max-age=604800' : 'no-cache' }); return res.end(ASSETS[path][0]); }
-    if (path === '/health') return json(res, 200, { ok: true, storage: redisOn ? 'redis' : 'memory', whatsapp: wa.waOn(), llm: llmOn, model: llmStats });
+    if (path === '/health') return json(res, 200, { ok: true, storage: redisOn ? 'redis' : 'memory', whatsapp: wa.waOn(), voice: voiceOn, llm: llmOn, model: llmStats });
 
     if (path === '/api/info') return json(res, 200, RESTAURANTS.map((r) => ({ name: r.name, about: [...WHY[r.name], toEn(WHY[r.name][0])], hours: hoursText(r.name), open: isOpen(r.name, nowMin()) })));
 
@@ -98,6 +99,14 @@ export const server = createServer(async (req, res) => {
       let act; // нажатие на карточку или количество: принимаем только блюдо из базы
       if (b.act != null) { const { id, qty } = b.act; if (!Object.hasOwn(BY_ID, String(id)) || (qty != null && !(Number.isInteger(qty) && qty >= 0 && qty <= 50))) return json(res, 400, { error: 'bad act' }); act = { id, ...(qty != null && { qty }) }; }
       return json(res, 200, await reply('web:' + b.id, 'web', act ? `${title(BY_ID[act.id])}${act.qty != null ? ` × ${act.qty}` : ''}` : b.text, act));
+    }
+    if (path === '/api/voice' && req.method === 'POST') { // голосовое из веб-чата: распознаём и отвечаем как на обычный текст
+      const id = url.searchParams.get('id') || '', type = String(req.headers['content-type'] || '');
+      if (!/^[a-z0-9-]{8,64}$/i.test(id) || !AUDIO[type.split(';')[0].trim()]) return json(res, 400, { error: 'bad request' });
+      if (limited('v' + id, 12) || limited('vi' + ip(req), 60)) return json(res, 429, { error: 'limit' });
+      const heard = await transcribe(await read(req, 3e6), type);
+      if (heard == null) return json(res, 503, { error: 'voice' }); if (!/[\p{L}\d]/u.test(heard)) return json(res, 422, { error: 'unheard' });
+      return json(res, 200, { heard, ...(await reply('web:' + id, 'web', heard, undefined, true)) });
     }
     if (path === '/api/events') { const id = url.searchParams.get('id') || ''; return json(res, 200, /^[a-z0-9-]{8,64}$/i.test(id) && !limited('e' + ip(req), 300) ? await db.drain('web:' + id) : []); }
 
@@ -110,7 +119,11 @@ export const server = createServer(async (req, res) => {
       await Promise.all(msgs.map(async (m) => {
         if (!(await db.once(m.id))) return;
         if (limited('w' + m.from, 60)) return;
-        const r = m.text ? await reply(`wa:${m.number}:${m.from}`, 'whatsapp', m.text, m.pick && Object.hasOwn(BY_ID, m.pick) ? { id: m.pick } : undefined) : { text: 'Пока понимаю только текст. Напишите, чего хочется, сколько вас и бюджет.\nӘзірге тек мәтінді түсінемін.\nI only understand text for now.', buttons: [] };
+        let r, text = m.text, voice = false;
+        if (!text && m.audio) { const a = await wa.media(m.number, m.audio).catch(() => null); text = a && await transcribe(a.data, a.type); voice = true; if (!/[\p{L}\d]/u.test(text || '')) text = null; }
+        if (text) { r = await reply(`wa:${m.number}:${m.from}`, 'whatsapp', text, m.pick && Object.hasOwn(BY_ID, m.pick) ? { id: m.pick } : undefined, voice); if (voice) r.text = `🎤 «${text}»\n\n${r.text}`; }
+        else if (voice) r = { text: 'Не удалось разобрать голосовое. Напишите, пожалуйста, текстом.\nДауыстық хабарды түсіне алмадым, мәтінмен жазыңызшы.\nI could not make out the voice message, please type it.', buttons: [] };
+        else r = { text: 'Понимаю текст и голосовые. Напишите, чего хочется, сколько вас и бюджет.\nМәтін мен дауыстық хабарды түсінемін.\nI understand text and voice messages.', buttons: [] };
         await toGuest(`wa:${m.number}:${m.from}`, r);
       }).map((p) => p.catch((e) => console.error('webhook', e.message))));
       return json(res, 200, { ok: true });

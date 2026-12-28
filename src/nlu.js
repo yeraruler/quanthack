@@ -230,6 +230,8 @@ export const KZ_BUTTONS = { 'Рәсімдеу': 'Оформить', 'Рәсім�
 const keyKz = (x) => norm(String(x).replace(/\s+/g, ' ').trim()).replace(/[.!?]+$/, ''), KZ_BACK = new Map(Object.entries(KZ_BUTTONS).map(([k, v]) => [keyKz(k), v]));
 
 export function parse(raw0, ctx = {}) {
+  // английская фраза, где кириллицей только «тенге»: иначе она не считалась английской и терялось «not spicy»
+  if (/[a-z]{2,}\s+[a-z]{2,}/i.test(raw0) && !/[а-яёәғқңөұүһі]/i.test(String(raw0).replace(/(?:тенге|теңге|тг)/gi, ''))) raw0 = String(raw0).replace(/(?:тенге|теңге|тг)/gi, 'tenge');
   const button = KZ_BACK.get(keyKz(raw0)); if (button) return Object.assign(parse(button, ctx), { raw: String(raw0).trim().slice(0, 1000), kz: 3, ru: 0, en: 0 });
   const en = fromEn(raw0, ctx), raw = en ? en.text : raw0; // английскую фразу читаем тем же разбором
   const src = String(raw).replace(/\s+/g, ' ').trim().slice(0, 1000);

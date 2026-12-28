@@ -8,8 +8,11 @@ const UI = { // подписи интерфейса: русский, қазақ�
 };
 Object.assign(UI, {
   fresh: ['Новый диалог', 'Жаңа диалог', 'New chat'], rests: ['Рестораны', 'Мейрамханалар', 'Restaurants'], openNow: ['Сейчас открыто ресторанов: # из 8', 'Қазір 8 мейрамхананың #-і ашық', '# of 8 restaurants are open now'], open: ['Открыт', 'Ашық', 'Open'], closed: ['Закрыт', 'Жабық', 'Closed'], menu: ['Меню ', 'Мәзір ', 'Menu of '], hint: ['Например, хочу донер', 'Мысалы, донер керек', 'For example, I want a doner'], send: ['Отправить', 'Жіберу', 'Send'],
-  title: ['Чего хочется сегодня?', 'Бүгін не жегіңіз келеді?', 'What are you craving today?'], intro: ['Напишите по-русски, қазақша or in English: блюдо, сколько вас, бюджет. Гид подберёт ресторан MK Family и оформит заказ.', 'Қазақша, по-русски or in English жазыңыз: тағам, неше адам, бюджет. Гид MK Family мейрамханасын таңдап, тапсырысты рәсімдейді.', 'Write in English, по-русски or қазақша: a dish, how many people, your budget. The guide picks an MK Family restaurant and places the order.'],
-  proto: ['Это прототип: оплата имитируется, адрес пишите вымышленный.', 'Бұл прототип: төлем имитация, ойдан шығарылған мекенжай жазыңыз.', 'This is a prototype: payment is simulated, please use a made-up address.'],
+  title: ['Чего хочется сегодня?', 'Бүгін не жегіңіз келеді?', 'What are you craving today?'], intro: ['Напишите или скажите голосом по-русски, қазақша or in English: блюдо, сколько вас, бюджет. Гид подберёт ресторан MK Family и оформит заказ.', 'Қазақша, по-русски or in English жазыңыз немесе дауыспен айтыңыз: тағам, неше адам, бюджет. Гид MK Family мейрамханасын таңдап, тапсырысты рәсімдейді.', 'Type or say it in English, по-русски or қазақша: a dish, how many people, your budget. The guide picks an MK Family restaurant and places the order.'],
+  proto: ['Это прототип: оплата имитируется, адрес пишите вымышленный. Голосовые распознаёт Google Gemini, запись мы не храним.', 'Бұл прототип: төлем имитация, ойдан шығарылған мекенжай жазыңыз. Дауысты Google Gemini таниды, жазбаны сақтамаймыз.', 'This is a prototype: payment is simulated, please use a made-up address. Voice is transcribed by Google Gemini, we do not keep the recording.'],
+  mic: ['Сказать голосом', 'Дауыспен айту', 'Speak'], rec: ['Говорите', 'Айтыңыз', 'Speak now'], recSend: ['Отправить голосовое', 'Дауысты жіберу', 'Send voice message'], recStop: ['Отменить запись', 'Жазуды тоқтату', 'Cancel recording'], heard: ['Слушаю запись…', 'Жазбаны тыңдап жатырмын…', 'Listening…'],
+  denied: ['Нет доступа к микрофону. Разрешите его в настройках браузера или напишите текстом.', 'Микрофонға рұқсат жоқ. Браузер баптауында рұқсат беріңіз немесе мәтінмен жазыңыз.', 'No microphone access. Allow it in the browser settings or type your message.'],
+  unheard: ['Не расслышал. Скажите ещё раз, ближе к микрофону, или напишите текстом.', 'Естімей қалдым. Микрофонға жақынырақ қайталаңыз немесе мәтінмен жазыңыз.', 'I did not catch that. Please say it again closer to the microphone, or type it.'], voiceDown: ['Сейчас не получается распознать голос. Напишите, пожалуйста, текстом.', 'Қазір дауысты тани алмай тұрмын. Мәтінмен жазыңызшы.', 'I cannot transcribe voice right now. Please type your message.'],
 });
 const t = (k) => UI[k][{ kz: 1, en: 2 }[S.lang] || 0];
 const $ = (x) => document.getElementById(x), log = $('log');
@@ -98,16 +101,43 @@ $('mini').onclick = () => sheet(true); $('cart').onclick = (e) => { if (e.target
 addEventListener('keydown', (e) => { if (e.key === 'Escape') sheet(false); });
 
 // ---------- отправка ----------
-async function send(text, act) {
-  text = text.trim(); if (!text || busy) return; busy = true; sheet(false); $('hello')?.remove(); quick(); add({ t: text, c: 'u' });
+async function send(text, act, audio) {
+  text = text.trim(); if (!text || busy) return; busy = true; sheet(false); $('hello')?.remove(); quick(); let wait; if (audio) { bubble(text, 'u'); wait = log.lastChild; } else add({ t: text, c: 'u' });
   const w = el('div', 'm b dots', el('i'), el('i'), el('i')); w.setAttribute('aria-label', t('typing')); log.append(w); down();
   try {
-    const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: S.id, text, act }) }); const j = await r.json(); w.remove();
+    const r = audio ? await fetch('/api/voice?id=' + S.id, { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: audio }) : await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: S.id, text, act }) }); const j = await r.json(); w.remove(); wait?.remove();
+    if (audio) { if (j.heard) add({ t: '🎤 ' + j.heard, c: 'u' }); else { add({ t: t(r.status === 422 ? 'unheard' : 'voiceDown'), c: 'b' }); busy = false; return; } }
     if (j.cart) { if (S.lang !== j.cart.lang) { S.lang = j.cart.lang; labels(); } cart(j.cart); } add({ t: j.text || t('error'), c: j.order ? 'b ord' : 'b' }); if (j.cards) add({ cards: j.cards }); quick(j.buttons); toAnswer();
-  } catch { w.remove(); add({ t: t('offline'), c: 'b' }); if (!act) quick([text]); }
+  } catch { w.remove(); wait?.remove(); add({ t: t('offline'), c: 'b' }); if (!act && !audio) quick([text]); }
   busy = false; if (matchMedia('(min-width:1024px)').matches) $('t').focus({ preventScroll: true });
 }
 $('f').onsubmit = (e) => { e.preventDefault(); if (busy) return; const v = $('t').value; $('t').value = ''; send(v); };
+
+// ---------- голос ----------
+// Запись переводим в WAV 16 кГц прямо в браузере: такой формат одинаково понятен серверу с любого телефона
+async function toWav(blob) {
+  const ac = new (window.AudioContext || window.webkitAudioContext)(), a = await ac.decodeAudioData(await blob.arrayBuffer()); ac.close();
+  const off = new OfflineAudioContext(1, Math.ceil(a.duration * 16000), 16000), src = off.createBufferSource(); src.buffer = a; src.connect(off.destination); src.start(); const x = (await off.startRendering()).getChannelData(0);
+  const v = new DataView(new ArrayBuffer(44 + x.length * 2)), s = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  s(0, 'RIFF'); v.setUint32(4, 36 + x.length * 2, true); s(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); s(36, 'data'); v.setUint32(40, x.length * 2, true);
+  let loud = 0; for (let i = 0; i < x.length; i++) { const y = Math.max(-1, Math.min(1, x[i])); loud = Math.max(loud, Math.abs(y)); v.setInt16(44 + i * 2, y * 32767, true); }
+  return { wav: new Blob([v], { type: 'audio/wav' }), quiet: a.duration < 0.5 || loud < 0.01 };
+}
+let rec = null;
+async function record() {
+  if (busy || rec) return; rec = {}; let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch { rec = null; $('hello')?.remove(); add({ t: t('denied'), c: 'b' }); return; }
+  const m = new MediaRecorder(stream), parts = [], from = Date.now(); let ok = false; m.ondataavailable = (e) => parts.push(e.data);
+  const time = el('b', 'tabular-nums', '0:00'), stop = (send) => { ok = send; if (m.state !== 'inactive') m.stop(); };
+  const no = button('step w-13! h-13!', () => stop(false), icon('x')), yes = button('grid place-items-center w-13 h-13 rounded-full bg-saf hover:bg-[#ffcb57] flex-none', () => stop(true), icon('arrow-up')); no.setAttribute('aria-label', t('recStop')); yes.setAttribute('aria-label', t('recSend'));
+  const bar = el('div', 'flex gap-2 px-4 sm:px-8 pt-2 pb-4', no, el('div', 'flex-1 min-w-0 rounded-full bg-white border border-line px-5 min-h-13 flex items-center gap-3', el('i', 'recdot'), el('span', 'truncate', t('rec')), el('span', 'ml-auto'), time), yes); bar.id = 'rec';
+  const tick = setInterval(() => { const s = Math.floor((Date.now() - from) / 1000); time.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; if (s >= 60) stop(true); }, 250);
+  m.onstop = async () => {
+    clearInterval(tick); stream.getTracks().forEach((x) => x.stop()); bar.remove(); $('f').hidden = false; rec = null; if (!ok) return;
+    try { const { wav, quiet } = await toWav(new Blob(parts, { type: m.mimeType })); if (quiet) { $('hello')?.remove(); add({ t: t('unheard'), c: 'b' }); } else send(t('heard'), null, wav); } catch { add({ t: t('voiceDown'), c: 'b' }); }
+  };
+  $('f').hidden = true; $('f').after(bar); yes.focus(); m.start();
+}
+if (navigator.mediaDevices?.getUserMedia && window.MediaRecorder) $('mic').onclick = record; else $('mic').hidden = true;
 
 // ---------- начало ----------
 const CRAVE = [['sandwich', 'apricot', 'Донер', 'Донер', 'Doner'], ['fish', 'sky', 'Роллы', 'Роллдар', 'Rolls'], ['utensils', 'butter', 'Плов', 'Палау', 'Plov'], ['hamburger', 'rose', 'Бургер', 'Бургер', 'Burger'], ['beef', 'rose', 'Шашлык', 'Кәуап', 'Shashlik'], ['soup', 'mint', 'Суп', 'Көже', 'Soup'], ['cake-slice', 'apricot', 'Десерт', 'Десерт', 'Dessert'], ['coffee', 'butter', 'Кофе', 'Кофе', 'Coffee']];
@@ -121,11 +151,11 @@ function hello() {
     el('p', 'text-[14px] text-mut mt-4', t('proto')));
   h.id = 'hello'; log.append(h); log.scrollTop = 0;
 }
-$('new').onclick = () => { if (!busy) hello(); };
+$('new').onclick = () => { if (!busy && !rec) hello(); };
 // подписи вокруг чата: язык меняется переключателем или сам, когда гость пишет на другом языке
 let rests = [];
 function labels() {
-  document.documentElement.lang = S.lang === 'kz' ? 'kk' : S.lang || 'ru'; $('newT').textContent = t('fresh'); $('rsT').textContent = t('rests'); $('t').placeholder = t('hint'); $('f').querySelector('button').setAttribute('aria-label', t('send'));
+  document.documentElement.lang = S.lang === 'kz' ? 'kk' : S.lang || 'ru'; $('newT').textContent = t('fresh'); $('rsT').textContent = t('rests'); $('t').placeholder = t('hint'); $('go').setAttribute('aria-label', t('send')); $('mic').setAttribute('aria-label', t('mic')); $('mic').title = t('mic');
   $('lang').replaceChildren(...[['ru', 'Рус'], ['kz', 'Қаз'], ['en', 'Eng']].map(([k, n]) => { const on = (S.lang || 'ru') === k, b = button('rounded-full px-2.5 py-1.5 ' + (on ? 'bg-white text-deep' : 'text-white'), () => { S.lang = k; save(); if (S.h.length) { cart(S.cart); labels(); } else hello(); }, n); b.setAttribute('aria-pressed', on); return b; }));
   if (!rests.length) return; $('openNow').textContent = t('openNow').replace('#', rests.filter((r) => r.open).length);
   $('rs').replaceChildren(...rests.map((r) => { const [ic, tone] = REST[r.name] || ['utensils', 'mint']; return button('row hover:bg-white!', () => send(t('menu') + r.name), el('div', `w-11 h-11 rounded-2xl grid place-items-center flex-none t-${tone}`, icon(ic)), el('div', 'min-w-0', el('b', 'block leading-snug', r.name), el('span', 'block text-[14px] leading-snug text-mut', r.about[L()].split(':')[0]), el('span', `block text-[14px] font-semibold ${r.open ? 'text-ok' : 'text-bad'}`, `${t(r.open ? 'open' : 'closed')}, ${r.hours}`))); }));
