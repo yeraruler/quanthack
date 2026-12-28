@@ -93,8 +93,8 @@ function numbersList() {
     const err = el('p', 'text-bad font-semibold text-[15px]', n.error); err.hidden = !n.error;
     const off = n.from === 'panel' && button('btn-line ml-auto', async (e) => { if (!off.dataset.sure) { off.dataset.sure = 1; off.textContent = 'Точно отключить?'; return; } off.disabled = true; await api('whatsapp/remove', { method: 'POST', body: JSON.stringify({ id: n.id }) }).catch(() => null); load(); }, 'Отключить');
     return card('flex flex-col gap-2', el('div', 'flex items-center gap-3', el('div', 'w-11 h-11 rounded-2xl grid place-items-center flex-none t-mint', icon('smartphone')), el('div', 'min-w-0', el('h3', 'font-bold', n.phone || 'Номер из настроек сервера'), el('p', 'text-[14px] text-mut', n.cafe || 'Все 8 ресторанов')), off),
-      el('p', 'text-[15px] ' + (n.lastIn ? 'text-ok font-semibold' : 'text-mut'), n.lastIn ? `Работает. Последнее сообщение: ${stamp(n.lastIn)}` : 'Ключи приняты. Сообщений ещё не было: напишите на этот номер из WhatsApp.'), err, el('p', 'text-[14px] text-mut', `Токен ${n.token}${n.name ? ', ' + n.name : ''}`));
-  }) : [card('text-mut', 'Пока ни одного номера. Заполните форму, и чаты из WhatsApp появятся в разделе «Чаты».')]));
+      el('p', 'text-[15px] ' + (n.lastIn ? 'text-ok font-semibold' : 'text-mut'), n.lastIn ? `Работает. Последнее сообщение: ${stamp(n.lastIn)}` : 'Ключи приняты. Сообщений ещё не было: напишите на этот номер из WhatsApp.'), n.max && el('p', 'text-[15px] ' + (n.max - n.sent < 6 ? 'text-bad font-semibold' : 'text-mut'), `Отправлено ${n.sent} из ${n.max} сообщений песочницы`), err, el('p', 'text-[14px] text-mut', `Токен ${n.token}${n.name ? ', ' + n.name : ''}`));
+  }) : [card('text-mut', 'Пока ни одного номера. Подключите песочницу, и чаты из WhatsApp появятся в разделе «Чаты».')]));
 }
 function whatsapp() {
   const local = !location.protocol.startsWith('https'), f = {};
@@ -112,12 +112,22 @@ function whatsapp() {
   };
   const step = (title, ...k) => card('grid gap-3', el('h3', 'font-bold text-lg', title), ...k);
   const link = (t, href) => { const a = el('a', 'text-brand font-semibold underline', t); a.href = href; a.target = '_blank'; a.rel = 'noopener'; return a; };
+  // быстрый способ: песочница 360dialog, нужен один ключ
+  let own2 = ''; const k360 = el('input', 'field w-full'), go360 = el('button', 'btn-main', 'Подключить'), msg360 = el('p', 'font-semibold'); k360.type = 'password'; k360.autocomplete = 'off'; k360.name = 'wa-360'; msg360.hidden = true; msg360.setAttribute('role', 'status');
+  const form360 = el('form', 'grid gap-3', el('label', 'grid gap-1', el('span', 'font-semibold', 'Ключ из ответа'), el('span', 'text-[14px] text-mut', 'Скопируйте его из сообщения 360dialog целиком'), k360), el('label', 'grid gap-1', el('span', 'font-semibold', 'Кафе'), pickCafe('', 'Все 8 ресторанов', (v) => { own2 = v; })), go360, msg360);
+  form360.onsubmit = async (e) => {
+    e.preventDefault(); go360.disabled = true; go360.textContent = 'Подключаю…'; msg360.hidden = true;
+    const r = await api('whatsapp', { method: 'POST', body: JSON.stringify({ kind: 'd360', token: k360.value, cafe: own2 }) }).catch(() => null), j = await r?.json().catch(() => null);
+    go360.disabled = false; go360.textContent = 'Подключить'; msg360.hidden = false; msg360.className = 'font-semibold ' + (r?.ok ? 'text-ok' : 'text-bad'); msg360.textContent = r?.ok ? 'Готово. Напишите боту в том же чате WhatsApp, например «Хочу плов».' : j?.error || 'Нет связи с сервером.'; if (r?.ok) { k360.value = ''; load(); }
+  };
+  const start = link('Открыть WhatsApp и отправить START', 'https://wa.me/551146733492?text=START'); start.className = 'btn-main';
+  const fast = card('grid gap-4', el('h3', 'font-bold text-lg', 'Быстрый способ: песочница 360dialog'), el('p', '', 'Бесплатно и без регистрации. Отправьте START со своего телефона, в ответ придёт ключ. Вставьте его сюда, остальное панель настроит сама.'), start, form360, el('p', 'rounded-2xl bg-saf-soft px-4 py-2.5 text-[15px]', 'Песочница отвечает только вашему телефону и отправляет не больше 25 сообщений. Берегите их для видео.'));
   ui.wa = el('div', 'grid gap-3 content-start');
-  const box = el('div', 'scroll p-4 md:p-7', el('h2', 'text-2xl font-bold mb-5', 'WhatsApp'), el('div', 'grid gap-4 xl:grid-cols-2 items-start max-w-[1200px]',
+  const meta = el('details', 'max-w-[1200px] mt-6', el('summary', 'cursor-pointer font-bold text-lg py-2 mb-2', 'Другой способ: тестовый номер Meta'), el('div', 'grid gap-4 xl:grid-cols-2 items-start',
     el('div', 'grid gap-4', step('1. Создайте тестовый номер', el('p', '', 'Откройте ', link('developers.facebook.com', 'https://developers.facebook.com/apps'), ', создайте приложение и добавьте WhatsApp. На странице API Setup будет бесплатный тестовый номер. Там же в поле To добавьте свой телефон, иначе бот не сможет вам ответить.'), el('p', 'rounded-2xl bg-saf-soft px-4 py-2.5 text-[15px]', 'Настоящий номер MK Family подключать нельзя, это запрещено правилами кейса.')), form),
     el('div', 'grid gap-4', step('3. Вставьте webhook в Meta', el('p', '', 'WhatsApp → Configuration → Webhook → Edit. После сохранения подпишитесь на поле messages.'), copy('Callback URL', location.origin + '/webhook'), copy('Verify token', data.wa.verify),
-      local && el('p', 'rounded-2xl bg-saf-soft px-4 py-2.5 text-[15px]', 'Сейчас панель открыта без https. Meta принимает только публичный адрес https: откройте панель по ссылке с Vercel и скопируйте адрес там.')),
-    el('h3', 'font-bold text-lg px-1', 'Подключённые номера'), data.wa.temporary && el('p', 'rounded-2xl bg-saf-soft px-4 py-2.5 text-[15px]', 'К серверу не подключена база Redis: после перезапуска номер и чаты пропадут. Подключите её в Vercel → Storage.'), ui.wa)));
+      local && el('p', 'rounded-2xl bg-saf-soft px-4 py-2.5 text-[15px]', 'Сейчас панель открыта без https. Meta принимает только публичный адрес https: откройте панель по ссылке с Vercel и скопируйте адрес там.')))));
+  const box = el('div', 'scroll p-4 md:p-7', el('h2', 'text-2xl font-bold mb-5', 'WhatsApp'), el('div', 'grid gap-4 xl:grid-cols-2 items-start max-w-[1200px]', fast, el('div', 'grid gap-4', el('h3', 'font-bold text-lg px-1', 'Подключённые номера'), data.wa.temporary && el('p', 'rounded-2xl bg-saf-soft px-4 py-2.5 text-[15px]', 'К серверу не подключена база Redis: после перезапуска номер и чаты пропадут. Подключите её в Vercel → Storage.'), ui.wa)), meta);
   numbersList(); return box;
 }
 

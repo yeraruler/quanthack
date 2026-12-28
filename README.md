@@ -99,7 +99,7 @@ WhatsApp ─┐                                         ┌─ ответ гос
 
 В WhatsApp → Configuration укажите webhook `https://ваш-домен/webhook`, тот же verify token и подпишитесь на `messages`. Сообщения без верной подписи Meta сервер отклоняет.
 
-**360dialog.** Заполните `D360_API_KEY` и `D360_WEBHOOK_KEY`, адрес webhook: `https://ваш-домен/webhook?key=D360_WEBHOOK_KEY`.
+**Песочница 360dialog, самый быстрый способ.** Отправьте START на https://wa.me/551146733492?text=START, в ответ придёт ключ. Вставьте его в `/admin` → WhatsApp: панель сама пропишет адрес webhook. Песочница отвечает только телефону, с которого отправили START, и даёт 25 сообщений, поэтому бот присылает весь ответ одним сообщением, а панель показывает остаток. Инструкция: https://docs.360dialog.com/docs/get-started/sandbox.
 
 ## Размещение
 

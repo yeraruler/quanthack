@@ -130,7 +130,8 @@ export const server = createServer(async (req, res) => {
       }
       if (path === '/api/admin/whatsapp' && req.method === 'POST') { // подключить номер
         const b = JSON.parse(await read(req, 8192)); if (b.cafe && !RESTAURANTS.some((r) => r.name === b.cafe)) return json(res, 400, { error: 'Такого ресторана нет в базе.' });
-        try { await wa.connect(b); } catch (e) { return json(res, 400, { error: e.message }); }
+        const local = /^(localhost|127\.)/.test(req.headers.host || '');
+        try { if (b.kind === 'd360') await wa.connect360(b, `${local ? 'http' : 'https'}://${req.headers.host}`); else await wa.connect(b); } catch (e) { return json(res, 400, { error: e.message }); }
         return json(res, 200, { ok: true });
       }
       if (path === '/api/admin/whatsapp/remove' && req.method === 'POST') { const b = JSON.parse(await read(req, 1024)); return (await wa.disconnect(String(b.id))) ? json(res, 200, { ok: true }) : json(res, 400, { error: 'Номер из настроек сервера отключается в .env.' }); }
