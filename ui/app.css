@@ -68,7 +68,7 @@
   dialog#places { width: min(560px, 100%); } dialog#prefs { width: min(460px, 100%); }
   /* страница ресторана */
   dialog#place { width: min(980px, 100%); height: 88dvh; overflow: hidden; } @media (max-width: 640px) { dialog#place { height: 94dvh; max-height: 94dvh; } }
-  @media (max-height: 500px) { dialog#place { height: 100dvh; max-height: 100dvh; } #place .hero { padding-block: 5px !important; } #place .hero h2 { font-size: 18px !important; } #place .tools { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) !important; padding-block: 5px !important; } #place .strip { margin-inline: 0 !important; padding-inline: 0 !important; align-items: center; } #placeFoot { padding-block: 5px !important; } #place .tools .btn-line { padding-inline: 14px; } #place .tools .btn-line span { position: absolute; clip-path: inset(50%); } #place .tools .btn-line svg { display: block !important; } #place .hero p:not(.font-semibold) { display: none; } #place .hero > .ph { width: 40px !important; height: 40px !important; } }
+  @media (max-height: 500px) and (min-aspect-ratio: 13/10) { dialog#place { height: 100dvh; max-height: 100dvh; } #place .hero { padding-block: 5px !important; } #place .hero h2 { font-size: 18px !important; } #place .tools { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) !important; padding-block: 5px !important; } #place .strip { margin-inline: 0 !important; padding-inline: 0 !important; align-items: center; } #placeFoot { padding-block: 5px !important; } #place .tools .btn-line { padding-inline: 14px; } #place .tools .btn-line span { position: absolute; clip-path: inset(50%); } #place .tools .btn-line svg { display: block !important; } #place .hero p:not(.font-semibold) { display: none; } #place .hero > .ph { width: 40px !important; height: 40px !important; } }
   #place .d { content-visibility: auto; contain-intrinsic-size: auto 320px; }
  
   .seg { @apply flex rounded-xl bg-page p-1 font-semibold; font-size: 15px; } .seg button { @apply rounded-lg px-3 min-h-9 inline-flex items-center justify-center gap-2 text-mut whitespace-nowrap; } .seg button:hover { color: var(--color-ink); } .seg button.on { @apply bg-card text-ink; } [data-theme="dark"] .seg button.on { background: #3a3d42; }
@@ -81,9 +81,9 @@
   dialog#intro { width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; border-radius: 0; background: var(--color-saf); color: #17181a; overflow: hidden; animation: none; padding: 0; view-transition-name: banner; }
   dialog#intro[open] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } #intro .guide { align-self: center; height: min(86dvh, 50vw); margin-right: 3vw; }
   .hey { align-self: center; justify-self: end; width: min(100%, 560px); padding: 32px 32px 32px 40px; overflow-y: auto; max-height: 100dvh; } .hey h2 { font-size: clamp(30px, 4.4vw, 62px); font-weight: 800; line-height: 1.04; letter-spacing: -.035em; }
-  .enter { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 58px; padding-inline: 22px; border-radius: 16px; font-weight: 600; font-size: 18px; background: #ffffff59; } .enter:hover { background: #ffffffa6; } .enter.on { background: #17181a; color: #fff; }
+  .enter { text-align: left; display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 58px; padding-inline: 22px; border-radius: 16px; font-weight: 600; font-size: 18px; background: #ffffff59; } .enter:hover { background: #ffffffa6; } .enter.on { background: #17181a; color: #fff; }
   @media (max-width: 819px) and (min-height: 501px) { dialog#intro[open] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; } #intro .guide { order: -1; align-self: stretch; height: auto; margin: 12px 12px 0; } .hey { justify-self: stretch; width: 100%; padding: 14px 20px max(20px, env(safe-area-inset-bottom)); } }
-  @media (max-height: 500px) { .hey { padding: 14px 24px; } .hey > :first-child { margin-bottom: 8px !important; } .hey h2 { font-size: 24px; } .hey p { margin-block: 6px 10px !important; font-size: 15px !important; } .enter { min-height: 44px; } }
+  @media (max-height: 500px) and (min-aspect-ratio: 13/10) { .hey { padding: 14px 24px; } .hey > :first-child { margin-bottom: 8px !important; } .hey h2 { font-size: 24px; } .hey p { margin-block: 6px 10px !important; font-size: 15px !important; } .enter { min-height: 44px; } }
   /* главная */
   .home #side, .home #cart, .home #dock, .home #new { display: none !important; } .home #room { grid-template-columns: minmax(0, 1fr) !important; } @media (min-width: 1280px) { body:not(.home) #placesB { display: none !important; } }
   @media (min-width: 640px) { .home #log { padding-inline: max(24px, calc(50% - 620px)); } }
@@ -114,8 +114,8 @@
   .cats { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 16px; } .crave { text-align: center; font-weight: 600; }
   .hours { position: absolute; left: 10px; top: 10px; display: flex; align-items: center; gap: 6px; border-radius: 10px; padding: 5px 10px; background: var(--color-card); font-size: 14px; font-weight: 600; } .hours.shut { color: var(--color-bad); }
   @media (max-width: 1023px) { .cats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 12px; } .say { padding-left: 32px; } }
-  @media (max-width: 767px) and (min-height: 501px) { .banner { grid-template-columns: minmax(0, 1fr); border-radius: 24px; } .banner .guide { order: -1; height: min(74vw, 38dvh); margin: 12px 12px 0; } .say { padding: 12px 18px 20px; } .say h2 { font-size: clamp(32px, 10.5vw, 48px); } .say p { font-size: 16px; margin-block: 10px 16px; } .slot #f { gap: 6px; } .slot #t { padding-inline: 14px; min-height: 54px !important; } .slot :is(#mic, #go) { width: 54px !important; height: 54px !important; } .asks { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -18px; padding-inline: 18px; } .ask { flex: none; white-space: nowrap; } .part { font-size: 24px; margin-block: 26px 12px; } .crave { font-size: 14px; } }
-  @media (max-height: 500px) { .banner { min-height: 0; } .say { padding: 16px 0 16px 24px; } .say h2 { font-size: 30px; } .say p { font-size: 15px; margin-block: 6px 10px; } .banner .guide { max-height: 300px; align-self: end; width: 100%; height: 280px; } }
+  @media (max-width: 767px) and (max-aspect-ratio: 13/10) { .banner { grid-template-columns: minmax(0, 1fr); border-radius: 24px; } .banner .guide { order: -1; height: min(74vw, 38dvh); margin: 12px 12px 0; } .say { padding: 12px 18px 20px; } .say h2 { font-size: clamp(32px, 10.5vw, 48px); } .say p { font-size: 16px; margin-block: 10px 16px; } .slot #f { gap: 6px; } .slot #t { padding-inline: 14px; min-height: 54px !important; } .slot :is(#mic, #go) { width: 54px !important; height: 54px !important; } .asks { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -18px; padding-inline: 18px; } .ask { flex: none; white-space: nowrap; } .part { font-size: 24px; margin-block: 26px 12px; } .crave { font-size: 14px; } }
+  @media (max-height: 500px) and (min-aspect-ratio: 13/10) { .banner { min-height: 0; } .say { padding: 16px 0 16px 24px; } .say h2 { font-size: 30px; } .say p { font-size: 15px; margin-block: 6px 10px; } .banner .guide { max-height: 300px; align-self: end; width: 100%; height: 280px; } }
   /* корзина: на компьютере колонка справа, на телефоне и планшете шторка снизу */
   .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; } .steps i { height: 5px; border-radius: 3px; background: var(--color-tint); transition: background .4s; } .steps i.on { background: var(--color-brand); }
   .grip { display: none; }
@@ -125,14 +125,24 @@
     #cart.open { opacity: 1; visibility: visible; } #cart.open > div { transform: none; }
     .grip { display: block; width: 44px; height: 5px; border-radius: 3px; background: #b9bbc0; margin: -8px auto 10px; }
   }
+  /* клавиатура на телефоне: места мало, оставляем полю ввода всю ширину */
+  @media (max-height: 460px) and (max-aspect-ratio: 13/10) { #dock:has(#t:focus) .bar { display: none; } .top-bar { padding-block: 4px !important; } }
   .bar { @apply flex items-center gap-3 w-full rounded-xl bg-deep text-white px-4 min-h-13 font-semibold text-left; animation: up .25s ease-out; }
   .rest { @apply flex flex-col justify-start rounded-3xl bg-card border border-line text-left flex-none overflow-hidden; width: min(74%, 296px); } .rest:hover { border-color: var(--color-ink); } .rest .ph { width: 100%; height: 190px; }
   .strip { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding-inline: 16px; }
   /* телефон боком: корзина встаёт в один ряд с полем ввода */
-  @media (max-height: 500px) { .top-bar { padding-block: 4px !important; } #dock { display: flex !important; align-items: center; padding-block: 6px !important; } #dock .bar { width: auto; max-width: 42%; } #dock form, #dock #rec { flex: 1; min-width: 0; } #log { padding-block: 10px !important; } }
+  @media (max-height: 500px) and (min-aspect-ratio: 13/10) { .top-bar { padding-block: 4px !important; } #dock { display: flex !important; align-items: center; padding-block: 6px !important; } #dock .bar { width: auto; max-width: 42%; } #dock form, #dock #rec { flex: 1; min-width: 0; } #log { padding-block: 10px !important; } }
 
   .track { height: 8px; border-radius: 4px; background: var(--color-tint); overflow: hidden; } .track i { display: block; height: 100%; background: var(--color-saf); border-radius: 4px; transition: width .45s ease; } .track.full i { background: var(--color-ok); }
-  .step { @apply grid place-items-center rounded-xl bg-tint text-ink hover:bg-line transition-colors; width: 36px; height: 36px; } .step .i { width: 17px; height: 17px; }
+  /* кнопки ответа всегда под рукой: если сообщение длинное, они держатся у нижнего края */
+  #log > .q { position: sticky; bottom: -20px; z-index: 2; margin: 0 -4px -20px; padding: 10px 4px 14px; background: var(--color-page); }
+  @media (max-width: 767px), (max-height: 500px) { #log > .q { flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; flex-shrink: 0; } #log > .q > * { flex: none; } }
+  @media (max-width: 767px) { .tab.sect { position: relative; flex-direction: column; justify-content: center; gap: 3px; min-height: 52px; padding: 4px 0; font-size: 12.5px; letter-spacing: -.01em; } .tab.sect .badge { position: absolute; top: 2px; left: calc(50% + 6px); margin: 0; } }
+  .step { @apply grid place-items-center rounded-xl bg-tint text-ink hover:bg-line transition-colors; width: 36px; height: 36px; } .step .i { width: 17px; height: 17px; } @media (pointer: coarse) { .step { width: 44px; height: 44px; } .step .i { width: 20px; height: 20px; } }
+  .buy { position: sticky; bottom: 0; display: flex; align-items: center; gap: 16px; margin: 8px -20px -20px; padding: 12px 20px max(16px, env(safe-area-inset-bottom)); background: var(--color-card); border-top: 1px solid var(--color-line); }
+  @media (max-width: 359px) { #t { padding-inline: 12px !important; } #dock form, .say form { gap: 6px !important; } #mic, #go { width: 44px !important; } .enter { font-size: 15px !important; padding-inline: 14px !important; } }
+  @media (max-width: 400px) { #place .hero { gap: 12px; padding: 12px 16px; } #place .hero .ph { width: 72px !important; height: 72px !important; border-radius: 16px; } #place .hero h2 { font-size: 21px; } #place .hero p { font-size: 14px; } }
+  @media (max-width: 767px) and (max-height: 620px) and (max-aspect-ratio: 13/10) { .hey h2 { font-size: 25px !important; } .hey > :first-child { margin-bottom: 10px !important; font-size: 17px !important; } .hey p { font-size: 15px !important; margin-block: 8px 14px !important; } .enter { min-height: 48px !important; font-size: 16px !important; padding-inline: 16px !important; } }
 
   /* панель */
   .tab { @apply flex items-center gap-3 rounded-2xl px-4 min-h-12 font-semibold text-left; color: #c9cbcf; } .tab:hover { background: #ffffff14; } .tab.on { background: var(--color-card); color: var(--color-ink); }
@@ -148,3 +158,8 @@
 @keyframes dot { 50% { opacity: .3; transform: translateY(-3px); } }
 ::view-transition-group(*) { animation-duration: .55s; animation-timing-function: cubic-bezier(.3, .8, .2, 1); }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* колонки панели не распирают экран телефона */
+@layer base { #app .grid { grid-template-columns: minmax(0, 1fr); } }
+#app .btn-main, #app .btn-line { white-space: normal; }
+@media (max-width: 359px) { #app .tab.sect { font-size: 11.5px; } #app aside { padding-inline: 8px; gap: 2px; } }

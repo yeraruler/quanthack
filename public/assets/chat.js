@@ -17,6 +17,7 @@ Object.assign(UI, {
   proto: ['Это прототип: оплата имитируется, адрес пишите вымышленный. Голосовые распознаёт Google Gemini, запись мы не храним. Фото блюд: aktobefood.kz.', 'Бұл прототип: төлем имитация, ойдан шығарылған мекенжай жазыңыз. Дауысты Google Gemini таниды, жазбаны сақтамаймыз. Тағам фотолары: aktobefood.kz.', 'This is a prototype: payment is simulated, please use a made-up address. Voice is transcribed by Google Gemini, we do not keep the recording. Dish photos: aktobefood.kz.'],
   mic: ['Сказать голосом', 'Дауыспен айту', 'Speak'], rec: ['Говорите', 'Айтыңыз', 'Speak now'], recSend: ['Отправить голосовое', 'Дауысты жіберу', 'Send voice message'], recStop: ['Отменить запись', 'Жазуды тоқтату', 'Cancel recording'], heard: ['Слушаю запись…', 'Жазбаны тыңдап жатырмын…', 'Listening…'],
   denied: ['Нет доступа к микрофону. Разрешите его в настройках браузера или напишите текстом.', 'Микрофонға рұқсат жоқ. Браузер баптауында рұқсат беріңіз немесе мәтінмен жазыңыз.', 'No microphone access. Allow it in the browser settings or type your message.'],
+  hintS: ['Хочу донер', 'Донер керек', 'I want a doner'],
   zoom: ['Увеличить фото', 'Фотоны үлкейту', 'Zoom photo'],
   unheard: ['Не расслышал. Скажите ещё раз, ближе к микрофону, или напишите текстом.', 'Естімей қалдым. Микрофонға жақынырақ қайталаңыз немесе мәтінмен жазыңыз.', 'I did not catch that. Please say it again closer to the microphone, or type it.'], voiceDown: ['Сейчас не получается распознать голос. Напишите, пожалуйста, текстом.', 'Қазір дауысты тани алмай тұрмын. Мәтінмен жазыңызшы.', 'I cannot transcribe voice right now. Please type your message.'],
 });
@@ -99,8 +100,8 @@ function dish(x, mode) {
 function detail(x, mode) {
   const d = $('dish'), close = button('step absolute! right-3 top-3 z-1 bg-card!', () => d.close(), icon('x')); close.setAttribute('aria-label', t('close'));
   const c = dish(x, mode); const b = c.querySelector('.pick'); b.className = 'pick btn-main w-full'; const old = b.onclick; b.onclick = () => { old(); d.close(); };
-  const photo = pic(x.photo, 460, 'w-full aspect-square max-h-[52dvh]'); if (x.photo) photo.classList.add('can');
-  const box = el('div', 'd-full', el('div', 'relative', photo, x.photo && el('span', 'zoomhint', icon('zoom-in')), close), el('div', 'p-5 grid gap-2', el('h2', 'text-2xl font-bold leading-tight', x.name), x.orig && el('p', 'text-mut', x.orig), el('p', 'text-mut', [x.restaurant, x.portion].filter(Boolean).join(', ')), x.spicy && el('p', 'flex items-center gap-1.5 font-semibold text-bad', icon('flame'), t('hot')), x.about && el('p', '', x.about), el('div', 'flex items-center gap-4 pt-2', el('b', 'text-2xl tabular-nums whitespace-nowrap', money(x.price)), b)));
+  const photo = pic(x.photo, 460, 'w-full aspect-square max-h-[44dvh]'); if (x.photo) photo.classList.add('can');
+  const box = el('div', 'd-full', el('div', 'relative', photo, x.photo && el('span', 'zoomhint', icon('zoom-in')), close), el('div', 'p-5 grid gap-2', el('h2', 'text-2xl font-bold leading-tight', x.name), x.orig && el('p', 'text-mut', x.orig), el('p', 'text-mut', [x.restaurant, x.portion].filter(Boolean).join(', ')), x.spicy && el('p', 'flex items-center gap-1.5 font-semibold text-bad', icon('flame'), t('hot')), x.about && el('p', '', x.about), el('div', 'buy', el('b', 'text-2xl tabular-nums whitespace-nowrap', money(x.price)), b)));
   if (x.photo) { const z = button('zoomer', () => zoom(x.photo, x.name, d)); z.setAttribute('aria-label', t('zoom')); box.firstChild.insertBefore(z, close); }
   d.oncancel = (e) => { if (viewer) e.preventDefault(); }; d.setAttribute('aria-label', x.name); d.replaceChildren(box); if (!d.open) d.showModal();
 }
@@ -322,7 +323,7 @@ $('new').onclick = () => { if (!busy && !rec) hello(); };
 const place = (r, before) => button('row hover:bg-card!', () => { before?.(); openPlace(r); }, badge(r.name), el('div', 'min-w-0', el('b', 'block leading-snug', r.name), el('span', 'block text-[14px] leading-snug text-mut', r.about[L()].split(':')[0]), el('span', `block text-[14px] ${r.open ? 'text-mut' : 'text-bad font-semibold'}`, r.open ? r.hours : `${t('closed')}, ${r.hours}`)));
 function setLang(k) { S.lang = k; save(); if (S.h.length) { cart(S.cart); labels(); } else hello(); }
 function labels() {
-  document.documentElement.lang = S.lang === 'kz' ? 'kk' : S.lang || 'ru'; $('newT').textContent = t('fresh'); $('rsT').textContent = $('placesT').textContent = t('rests'); $('prefsB').setAttribute('aria-label', t('prefs')); themes(); $('t').placeholder = t('hint'); $('go').setAttribute('aria-label', t('send')); $('mic').setAttribute('aria-label', t('mic')); $('mic').title = t('mic');
+  document.documentElement.lang = S.lang === 'kz' ? 'kk' : S.lang || 'ru'; $('newT').textContent = t('fresh'); $('rsT').textContent = $('placesT').textContent = t('rests'); $('prefsB').setAttribute('aria-label', t('prefs')); themes(); $('t').placeholder = t(innerWidth < 480 ? 'hintS' : 'hint'); $('go').setAttribute('aria-label', t('send')); $('mic').setAttribute('aria-label', t('mic')); $('mic').title = t('mic');
   segment($('lang'), LANGS, S.lang || 'ru', setLang);
   if (!rests.length) return; $('openNow').textContent = t('openNow').replace('#', rests.filter((r) => r.open).length);
   $('rs').replaceChildren(...rests.map((r) => place(r)));
@@ -331,3 +332,5 @@ S.lang ||= /^en/i.test(navigator.language) ? 'en' : /^kk/i.test(navigator.langua
 if (S.h.length) { labels(); cart(S.cart); S.h.forEach(show); quick(S.q); } else { hello(); let been = false; try { been = localStorage.mkIn === '1'; } catch { /* приватный режим */ } if (!been) intro(); }
 fetch('/api/info').then((r) => r.json()).then((l) => { rests = l; if (S.h.length || busy || rec) labels(); else hello(); }).catch(() => {});
 setInterval(async () => { if (busy || document.hidden || !S.h.length) return; try { (await (await fetch('/api/events?id=' + S.id)).json()).forEach((t) => add({ t, c: 'b ev' })); } catch { /* нет сети */ } }, 4000);
+// Клавиатура на iPhone не меняет высоту страницы, а накрывает её: подгоняем высоту сами, чтобы поле ввода всегда было видно
+if (window.visualViewport) { const v = visualViewport, fit = () => { const kb = innerHeight - v.height * v.scale > 120 && v.scale < 1.05; document.body.style.height = kb ? v.height + 'px' : ''; if (kb) scrollTo(0, 0); }; v.addEventListener('resize', fit); v.addEventListener('scroll', fit); }

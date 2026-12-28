@@ -23,9 +23,9 @@ function login(msg) {
 function shell() {
   const tabs = { orders: ['receipt-text', 'Заказы'], chats: ['messages-square', 'Чаты'], stats: ['chart-column', 'Аналитика'], wa: ['smartphone', 'WhatsApp'] };
   ui = { tab: {}, main: el('main', 'min-h-0 min-w-0 flex-1 flex flex-col') };
-  const nav = el('nav', 'flex md:grid gap-1 content-start min-w-0 max-md:flex-1 max-md:justify-between', ...Object.entries(tabs).map(([k, [i, n]]) => (ui.tab[k] = button('tab max-md:px-2 max-md:gap-1 max-md:min-h-11 max-md:text-[14px]', () => { view = k; draw(); }, icon(i, 'i max-md:hidden'), n, el('span', 'badge ml-auto')))));
+  const nav = el('nav', 'flex md:grid gap-1 content-start min-w-0 max-md:flex-1 max-md:grid max-md:grid-cols-[repeat(4,auto)]', ...Object.entries(tabs).map(([k, [i, n]]) => (ui.tab[k] = button('tab sect', () => { view = k; draw(); }, icon(i), n, el('span', 'badge ml-auto')))));
   nav.setAttribute('aria-label', 'Разделы');
-  const out = button('tab max-md:ml-auto max-md:px-2', () => { key = ''; try { delete sessionStorage.k; } catch { /* нет хранилища */ } login(); }, icon('log-out'), el('span', 'max-md:sr-only', 'Выйти'));
+  const out = button('tab flex-none max-md:w-11 max-md:px-0 max-md:justify-center', () => { key = ''; try { delete sessionStorage.k; } catch { /* нет хранилища */ } login(); }, icon('log-out'), el('span', 'max-md:sr-only', 'Выйти'));
   const th = el('div', 'flex gap-1 rounded-2xl p-1 bg-black/20 mt-auto max-md:hidden'), paint = () => th.replaceChildren(...[['auto', 'monitor', 'Как на устройстве'], ['light', 'sun', 'Светлая'], ['dark', 'moon', 'Тёмная']].map(([k, i, n]) => { const b = button('tab flex-1 justify-center px-0! min-h-10!' + (mkTheme.get() === k ? ' on' : ''), () => { mkTheme.set(k); paint(); }, icon(i)); b.title = n; b.setAttribute('aria-label', 'Тема: ' + n); return b; })); paint();
   app.replaceChildren(el('div', 'h-full flex flex-col md:flex-row', el('aside', 'bg-deep text-white flex-none md:w-60 p-3 md:p-4 flex md:flex-col gap-2 md:gap-5', el('h1', 'flex items-center gap-2 font-extrabold text-lg max-md:hidden', logo('w-12 h-12 rounded-2xl'), 'MK Family'), nav, th, out), ui.main));
 }
