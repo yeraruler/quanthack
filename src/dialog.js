@@ -98,7 +98,7 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act }
     const type = d.type || 'delivery', rs = orderRests();
     const x = resolveTime(d.req, now);
     if (x.dayOnly != null) { d.day = x.dayOnly; d.req = null; d.t = null; return true; }
-    if (x.asap) { d.t = nearest(rs, type, now, now, d.branch); d.req = null; d.asap = true; if (announce && d.t > now + 180 && s.saidT !== d.t) say(`Сейчас приготовить не успеем. Ближайшее время: ${when(d.t, now)}.`, `Қазір үлгермейміз. Ең жақын уақыт: ${when(d.t, now, 'kz')}.`); return true; }
+    if (x.asap) { d.t = nearest(rs, type, now, now, d.branch); d.req = null; d.asap = true; if (announce && d.t > now + 180 && s.saidT !== d.t) { const why = rs.length === 1 && noCourier(rs[0], d.t); if (why) say(why, why); else say(`Сейчас приготовить не успеем. Ближайшее время: ${when(d.t, now)}.`, `Қазір үлгермейміз. Ең жақын уақыт: ${when(d.t, now, 'kz')}.`); } return true; }
     let t = x.t; if (d.day && d.req.day == null && !d.req.in) t += d.day * 1440;
     if (rs.every((r) => fits(r, type, t, now, d.branch))) { d.t = t; d.req = null; return true; }
     const near = nearest(rs, type, now, t < now ? now : t, d.branch);
@@ -337,7 +337,7 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act }
     if (p.cuisine && !p.dishes.length && CUISINE_MAP[p.cuisine]?.some((c) => c[0] === s.home) && servable(s.home, qNow(), now)) { p.restaurant = s.home; p.rests = [s.home]; }
   }
   if (p.unknownIng.length) s.notes.push(...p.unknownIng.map((x) => 'без: ' + x));
-  if (p.type) { if (d.type && d.type !== p.type && d.t && s.cart.length) { d.req = d.asap ? { asap: true } : { h: Math.floor(minOf(d.t) / 60), m: minOf(d.t) % 60, day: dayOf(d.t) - dayOf(now), exact: true }; d.t = null; } d.type = p.type; }
+  if (p.type) { if (d.type !== p.type && d.t && s.cart.length && (d.type || d.asap)) { d.req = d.asap ? { asap: true } : { h: Math.floor(minOf(d.t) / 60), m: minOf(d.t) % 60, day: dayOf(d.t) - dayOf(now), exact: true }; d.t = null; } d.type = p.type; }
   if (p.zone) { d.zone = p.zone; d.type ??= 'delivery'; }
   if (p.address) { d.address = p.address; d.type ??= 'delivery'; }
   if (p.pay) d.pay = p.pay;
