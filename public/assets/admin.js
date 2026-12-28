@@ -13,19 +13,20 @@ try { key = sessionStorage.k || ''; } catch { /* приватный режим *
 const api = (p, o = {}) => fetch('/api/admin/' + p, { ...o, headers: { 'x-admin-key': encodeURIComponent(key), 'content-type': 'application/json' } });
 const card = (c, ...k) => el('section', 'bg-white rounded-3xl p-5 shadow-sm ' + c, ...k);
 
+const logo = (c) => { const e = el('img', c); e.src = '/assets/emblem-app.svg'; e.alt = ''; return e; };
 function login(msg) {
   ui = null; last = ''; const i = el('input', 'rounded-full border border-line px-5 min-h-12 w-full'); i.type = 'password'; i.autocomplete = 'current-password'; i.placeholder = 'Ключ доступа'; i.setAttribute('aria-label', 'Ключ доступа');
-  const go = el('button', 'btn-main', 'Войти'), f = el('form', 'bg-white rounded-3xl p-7 grid gap-4 w-full max-w-sm shadow-sm', el('h1', 'text-2xl font-bold', 'Панель ресторана'), i, go, msg && el('p', 'text-bad font-semibold', msg));
+  const go = el('button', 'btn-main', 'Войти'), f = el('form', 'bg-white rounded-3xl p-7 grid gap-4 w-full max-w-sm shadow-sm', logo('w-16 h-16 rounded-2xl'), el('h1', 'text-2xl font-bold', 'Панель ресторана'), i, go, msg && el('p', 'text-bad font-semibold', msg));
   f.onsubmit = (e) => { e.preventDefault(); key = i.value.trim(); try { sessionStorage.k = key; } catch { /* приватный режим */ } load(); };
   app.replaceChildren(el('div', 'h-full grid place-items-center p-4 bg-deep', f)); i.focus();
 }
 function shell() {
   const tabs = { orders: ['receipt-text', 'Заказы'], chats: ['messages-square', 'Чаты'], stats: ['chart-column', 'Аналитика'], wa: ['smartphone', 'WhatsApp'] };
   ui = { tab: {}, main: el('main', 'min-h-0 min-w-0 flex-1 flex flex-col') };
-  const nav = el('nav', 'flex md:grid gap-1 content-start min-w-0 max-md:flex-1 max-md:justify-between', ...Object.entries(tabs).map(([k, [i, n]]) => (ui.tab[k] = button('tab max-md:px-2.5 max-md:gap-1 max-md:min-h-11 max-md:text-[14px]', () => { view = k; draw(); }, icon(i, 'i max-md:hidden'), n, el('span', 'badge ml-auto')))));
+  const nav = el('nav', 'flex md:grid gap-1 content-start min-w-0 max-md:flex-1 max-md:justify-between', ...Object.entries(tabs).map(([k, [i, n]]) => (ui.tab[k] = button('tab max-md:px-2 max-md:gap-1 max-md:min-h-11 max-md:text-[14px]', () => { view = k; draw(); }, icon(i, 'i max-md:hidden'), n, el('span', 'badge ml-auto')))));
   nav.setAttribute('aria-label', 'Разделы');
   const out = button('tab md:mt-auto max-md:ml-auto max-md:px-2', () => { key = ''; try { delete sessionStorage.k; } catch { /* нет хранилища */ } login(); }, icon('log-out'), el('span', 'max-md:sr-only', 'Выйти'));
-  app.replaceChildren(el('div', 'h-full flex flex-col md:flex-row', el('aside', 'bg-deep text-white flex-none md:w-60 p-3 md:p-4 flex md:flex-col gap-2 md:gap-5', el('h1', 'font-bold text-lg px-3 pt-2 max-md:hidden', 'MK Family'), nav, out), ui.main));
+  app.replaceChildren(el('div', 'h-full flex flex-col md:flex-row', el('aside', 'bg-deep text-white flex-none md:w-60 p-3 md:p-4 flex md:flex-col gap-2 md:gap-5', el('h1', 'flex items-center gap-2 font-extrabold text-lg max-md:hidden', logo('w-14 h-14'), 'MK Family'), nav, out), ui.main));
 }
 
 // ---------- заказы ----------

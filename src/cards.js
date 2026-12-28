@@ -2,20 +2,21 @@
 import { BY_ID, title } from './menu.js';
 import { nameEn, aboutEn } from './en.js';
 
+// Рисунок показывает вид блюда, это не фото. Файлы: public/assets/food-*.svg (Fluent Emoji)
 const ICONS = [
-  ['pizza', /пицц|пиде|лахмаджун/, 'rose'], ['hamburger', /бургер/, 'apricot'], ['sandwich', /донер|дурум|сэндвич|сендвич|шаурм|тост|хот.?дог/, 'apricot'],
-  ['cake-slice', /торт|чизкейк|медовик|наполеон|тирамису|десерт|пахлав|пирожн/, 'rose'], ['croissant', /круассан|булоч|слойк|эклер/, 'butter'],
-  ['fish', /ролл|суши|филадельф|калифорн|лосос|семг|рыб|судак|сазан|кревет|темпур/, 'sky'], ['salad', /салат|цезарь|боул/, 'mint'],
-  ['soup', /суп|рамен|лагман|борщ|шурпа|сорпа|кеспе|том ям|солянк|вок|лапша|удон/, 'butter'], ['drumstick', /кури|цыпл|крыл|наггетс|стрипс|чикен/, 'apricot'],
-  ['beef', /шашлык|кебаб|стейк|мяс|говя|баран|ягн|куырдак|бешбармак|люля|манты|казы/, 'rose'],
+  ['pizza', /пицц/, 'rose'], ['flatbread', /пиде|лахмаджун/, 'rose'], ['hamburger', /бургер/, 'apricot'], ['burrito', /дурум|шаурм/, 'apricot'], ['stuffed-flatbread', /донер/, 'apricot'], ['sandwich', /сэндвич|сендвич|тост|хот.?дог/, 'apricot'],
+  ['shortcake', /торт|чизкейк|медовик|наполеон|тирамису|десерт|пахлав|пирожн/, 'rose'], ['croissant', /круассан|булоч|слойк|эклер/, 'butter'],
+  ['sushi', /ролл|суши|филадельф|калифорн/, 'sky'], ['fried-shrimp', /кревет|темпур/, 'sky'], ['fish', /лосос|семг|рыб|судак|сазан/, 'sky'], ['green-salad', /салат|цезарь|боул/, 'mint'],
+  ['steaming-bowl', /рамен|лагман|кеспе|вок|лапша|удон/, 'butter'], ['pot-of-food', /суп|борщ|шурпа|сорпа|том ям|солянк/, 'butter'], ['cooked-rice', /плов|рис/, 'butter'], ['dumpling', /манты|пельмен|хинкал|гедза|гёдза|димсам/, 'butter'], ['french-fries', /фри|картоф/, 'butter'],
+  ['poultry-leg', /кури|цыпл|крыл|наггетс|стрипс|чикен/, 'apricot'], ['cut-of-meat', /шашлык|кебаб|стейк|мяс|говя|баран|ягн|куырдак|бешбармак|люля|казы/, 'rose'],
 ];
-const KINDS = { drink: ['cup-soda', 'sky'], dessert: ['cake-slice', 'rose'], pastry: ['croissant', 'butter'], salad: ['salad', 'mint'], soup: ['soup', 'butter'], breakfast: ['egg-fried', 'butter'], bread: ['wheat', 'butter'], kids: ['baby', 'mint'], combo: ['package', 'apricot'], company: ['users', 'mint'] };
-function look(m) {
-  const hot = m.kind === 'drink' && /коф|латте|капуч|раф|эспрес|американо|флэт|чай|какао/.test(m.nameN);
-  if (hot) return ['coffee', 'butter'];
-  if (/ролл|суши/i.test(m.category)) return ['fish', 'sky'];
-  if (KINDS[m.kind]) return KINDS[m.kind];
-  const i = ICONS.find(([, r]) => r.test(m.nameN)); return i ? [i[0], i[2]] : ['utensils', 'mint'];
+const KINDS = { drink: ['cup-with-straw', 'sky'], dessert: ['shortcake', 'rose'], pastry: ['croissant', 'butter'], salad: ['green-salad', 'mint'], soup: ['pot-of-food', 'butter'], breakfast: ['cooking', 'butter'], bread: ['bread', 'butter'], kids: ['french-fries', 'mint'], combo: ['takeout-box', 'apricot'], company: ['fork-and-knife-with-plate', 'mint'] };
+export function look(m) {
+  if (m.kind === 'drink') return /чай/.test(m.nameN) && !/айс|холодн|\bice\b/.test(m.nameN) ? ['teapot', 'butter'] : /коф|латте|капуч|раф|эспрес|американо|флэт|какао/.test(m.nameN) && !/айс|холодн|\bice\b/.test(m.nameN) ? ['hot-beverage', 'butter'] : KINDS.drink;
+  if (/ролл|суши/i.test(m.category)) return ['sushi', 'sky'];
+  const i = ICONS.find(([, r]) => r.test(m.nameN)), k = KINDS[m.kind];
+  if (k && !(i && ['soup', 'breakfast', 'kids', 'dessert', 'pastry'].includes(m.kind))) return k;
+  return i ? [i[0], i[2]] : k || ['fork-and-knife-with-plate', 'mint'];
 }
 const portionEn = (t) => t.replace(/гр/g, 'g').replace(/мл/g, 'ml').replace(/литр/g, 'l').replace(/маленькая/g, 'small').replace(/большая/g, 'large').replace(/коробка/g, 'box').replace(/шт/g, 'pcs');
 const cut = (t, n) => (t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t);

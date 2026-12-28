@@ -15,7 +15,9 @@
   },
   "devDependencies": {
     "@fontsource-variable/onest": "^6.0.1",
+    "@iconify-json/fluent-emoji": "^1.2.7",
     "@tailwindcss/cli": "^4.3.5",
+    "canvas-confetti": "^1.9.4",
     "lucide-static": "^1.96.0",
     "tailwindcss": "^4.3.5"
   }

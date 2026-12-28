@@ -20,7 +20,7 @@ const PORT = Number(process.env.PORT || 3000);
 const ADMIN_KEY = process.env.ADMIN_KEY || randomBytes(6).toString('hex');
 const page = (f) => readFileSync(new URL(`../public/${f}`, import.meta.url));
 const PAGES = { '/': page('index.html'), '/admin': page('admin.html') };
-const TYPES = { css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml', woff2: 'font/woff2', txt: 'text/plain; charset=utf-8' };
+const TYPES = { css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml', woff2: 'font/woff2', txt: 'text/plain; charset=utf-8', png: 'image/png', webmanifest: 'application/manifest+json' };
 const ASSETS = Object.fromEntries(readdirSync(new URL('../public/assets', import.meta.url)).map((f) => ['/assets/' + f, [page('assets/' + f), TYPES[f.split('.').pop()] || 'application/octet-stream']]));
 
 const hits = new Map(); // защита от потока сообщений, счёт за минуту
