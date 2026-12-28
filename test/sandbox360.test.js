@@ -30,7 +30,7 @@ test('весь заказ из сценария видео укладывает�
 });
 test('гость без номера телефона и песочница без кнопок', async () => {
   await say(text('Хочу донер', { from_user_id: 'KZ.123abc' })); assert.equal(sent.at(-1).recipient, 'KZ.123abc'); assert.equal(sent.at(-1).to, undefined);
-  noButtons = true; let a = sent.length; await say(text('Хочу бургер')); assert.equal(sent.length - a, 2); assert.match(sent.at(-1).text.body, /👉 /); a = sent.length; await say(text('Хочу манты')); assert.equal(sent.length - a, 1);
+  noButtons = true; let a = sent.length; await say(text('Хочу бургер')); assert.equal(sent.length - a, 2); assert.match(sent.at(-1).text.body, /\[ /); a = sent.length; await say(text('Хочу манты')); assert.equal(sent.length - a, 1);
 });
 test('голосовое в песочнице не тратит лимит, причина видна в панели', async () => { const a = sent.length, b = (await num()).sent; await say({ from: '77000000000', type: 'audio', audio: { id: 'media1' } }); assert.equal(sent.length, a); assert.equal((await num()).sent, b); assert.match((await num()).error, /не отдаёт аудиофайлы/); });
 test('лимит исчерпан: панель объясняет, бот не долбит повторно', async () => { code = 429; const a = sent.length; await say(text('Хочу суп')); assert.equal(sent.length - a, 1); assert.match((await num()).error, /25 сообщений/); });

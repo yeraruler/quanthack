@@ -2,7 +2,7 @@
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"><meta name="theme-color" content="#ffffff">
 <title>MK Family: AI-гид по ресторанам</title>
 <link rel="icon" href="/assets/emblem.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/assets/icon-192.png"><link rel="manifest" href="/assets/app.webmanifest"><meta name="description" content="Подберёт еду в 8 ресторанах MK Family и оформит заказ. Русский, қазақша, English.">
-<script src="/assets/theme.js"></script><link rel="preload" href="/assets/geologica-cyrillic.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/assets/app.css"></head>
+<script src="/assets/theme.js"></script><link rel="preconnect" href="https://thb.tildacdn.pro"><link rel="preload" href="/assets/geologica-cyrillic.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/assets/app.css"></head>
 <body class="h-dvh overflow-hidden flex flex-col">
 <header class="top-bar bg-card border-b border-line flex items-center gap-2 sm:gap-3 px-3 sm:px-4 lg:px-6 py-2.5 flex-none">
   <img src="/assets/emblem.svg" alt="" width="46" height="46" class="w-11 h-11 flex-none">
@@ -20,7 +20,7 @@
     <div id="log" class="scroll col flex-1 flex flex-col gap-3 py-5" role="log" aria-live="polite" tabindex="0" aria-label="Переписка"></div>
     <div id="dock" class="col grid grid-cols-[minmax(0,1fr)] gap-2 pt-2 pb-[max(14px,env(safe-area-inset-bottom))]">
       <button id="mini" hidden class="bar lg:hidden"></button>
-      <form id="f" class="flex gap-2"><input id="t" class="flex-1 min-w-0 rounded-full bg-card border border-line px-5 min-h-13 placeholder:text-mut" enterkeyhint="send" autocomplete="off" maxlength="600" placeholder="Например, хочу донер" aria-label="Сообщение"><button id="mic" type="button" class="grid place-items-center w-13 h-13 rounded-full bg-tint text-tintink hover:bg-brand hover:text-white transition-colors flex-none" aria-label="Сказать голосом"><svg class="i"><use href="/assets/icons.svg#mic"/></svg></button><button id="go" class="grid place-items-center w-13 h-13 rounded-full bg-saf text-coal hover:bg-[#ffd368] flex-none" aria-label="Отправить"><svg class="i"><use href="/assets/icons.svg#arrow-up"/></svg></button></form>
+      <form id="f" class="flex gap-2"><input id="t" class="flex-1 min-w-0 rounded-xl bg-card border border-line px-5 min-h-13 placeholder:text-mut" enterkeyhint="send" autocomplete="off" maxlength="600" placeholder="Например, хочу донер" aria-label="Сообщение"><button id="mic" type="button" class="grid place-items-center w-13 h-13 rounded-xl bg-tint text-tintink hover:bg-line transition-colors flex-none" aria-label="Сказать голосом"><svg class="i"><use href="/assets/icons.svg#mic"/></svg></button><button id="go" class="grid place-items-center w-13 h-13 rounded-xl bg-saf text-coal hover:bg-[#ffcc4d] flex-none" aria-label="Отправить"><svg class="i"><use href="/assets/icons.svg#arrow-up"/></svg></button></form>
     </div>
   </main>
   <aside id="cart" class="lg:overflow-y-auto lg:p-4 lg:pl-0" aria-label="Ваш заказ"></aside>
@@ -29,6 +29,8 @@
 <dialog id="place" aria-label="Меню ресторана"></dialog>
 <dialog id="prefs" aria-label="Настройки"></dialog>
 <dialog id="intro" aria-label="MK Family"></dialog>
+<dialog id="dish"></dialog>
 <dialog id="places" aria-label="Рестораны"></dialog>
+<script src="/assets/vendor.js" defer></script>
 <script src="/assets/chat.js" defer></script>
 </body></html>

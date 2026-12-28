@@ -142,5 +142,6 @@ npm test
 - База меню: организаторы кейса, открытое меню aktobefood.kz.
 - Формат сообщений WhatsApp: документация Meta WhatsApp Cloud API и 360dialog.
 - Внешние сервисы: Google Gemini API (разбор непонятных фраз), WhatsApp Cloud API или 360dialog (сообщения), Vercel (хостинг), Upstash Redis (хранение диалогов). Сервер сторонних библиотек не использует.
-- Оформление: Tailwind CSS (MIT), иконки Lucide (ISC), шрифт Geologica (OFL), рисунки еды Fluent Emoji (Microsoft, MIT), салют canvas-confetti (ISC). Эмблему нарисовали сами: облачко чата и восемь лепестков, по одному на ресторан. Рисунки показывают вид блюда, это не фото. Лицензии в `public/assets/licenses.txt`.
+- Оформление: Tailwind CSS (MIT), иконки Lucide (ISC), шрифт Geologica (OFL), анимация Motion (MIT), карусель Embla Carousel (MIT), поиск по меню с опечатками Fuse.js (Apache-2.0). Сборка esbuild (MIT). Эмблему нарисовали сами: облачко чата и восемь лепестков, по одному на ресторан.
+- Фото блюд: открытое меню aktobefood.kz, правообладатель MK Family. В репозитории фото нет, `data/photos.json` хранит только адреса снимков на сервере сайта. Фото берётся, если совпали ресторан, название и цена: так нашлись 728 из 763, остальные блюда показаны без фото. Привязку делает `scripts/photos.mjs`. Лицензии в `public/assets/licenses.txt`.
 - Готовые шаблоны и чужой код не использовались. Код написан с помощью AI-помощника Claude.

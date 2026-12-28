@@ -11,12 +11,12 @@ const ST = { new: 'Новый', cooking: 'Готовится', sent: 'В пут�
 let key = '', data = null, last = '', view = 'orders', open = null, chat = null, filter = 'all', cafe = '', find = '', orderFilter = 'live', ui = null;
 try { key = sessionStorage.k || ''; } catch { /* приватный режим */ }
 const api = (p, o = {}) => fetch('/api/admin/' + p, { ...o, headers: { 'x-admin-key': encodeURIComponent(key), 'content-type': 'application/json' } });
-const card = (c, ...k) => el('section', 'bg-card rounded-3xl p-5 shadow-sm ' + c, ...k);
+const card = (c, ...k) => el('section', 'bg-card rounded-3xl p-5 ' + c, ...k);
 
 const logo = (c) => { const e = el('img', c); e.src = '/assets/emblem-app.svg'; e.alt = ''; return e; };
 function login(msg) {
-  ui = null; last = ''; const i = el('input', 'rounded-full border border-line px-5 min-h-12 w-full'); i.type = 'password'; i.autocomplete = 'current-password'; i.placeholder = 'Ключ доступа'; i.setAttribute('aria-label', 'Ключ доступа');
-  const go = el('button', 'btn-main', 'Войти'), f = el('form', 'bg-card rounded-3xl p-7 grid gap-4 w-full max-w-sm shadow-sm', logo('w-16 h-16 rounded-2xl'), el('h1', 'text-2xl font-bold', 'Панель ресторана'), i, go, msg && el('p', 'text-bad font-semibold', msg));
+  ui = null; last = ''; const i = el('input', 'rounded-xl border border-line px-5 min-h-12 w-full'); i.type = 'password'; i.autocomplete = 'current-password'; i.placeholder = 'Ключ доступа'; i.setAttribute('aria-label', 'Ключ доступа');
+  const go = el('button', 'btn-main', 'Войти'), f = el('form', 'bg-card rounded-3xl p-7 grid gap-4 w-full max-w-sm', logo('w-16 h-16 rounded-2xl'), el('h1', 'text-2xl font-bold', 'Панель ресторана'), i, go, msg && el('p', 'text-bad font-semibold', msg));
   f.onsubmit = (e) => { e.preventDefault(); key = i.value.trim(); try { sessionStorage.k = key; } catch { /* приватный режим */ } load(); };
   app.replaceChildren(el('div', 'h-full grid place-items-center p-4 bg-deep', f)); i.focus();
 }
@@ -55,7 +55,7 @@ function chatList() {
   const need = data.chats.filter((c) => c.need).length, f = (k, t) => button('chip' + (filter === k ? ' on' : ''), () => { filter = k; drawList(); }, t);
   const list = data.chats.filter((c) => (filter === 'need' ? c.need : filter === 'order' ? c.orders.length : filter === 'wa' ? c.channel === 'whatsapp' : true) && (!cafe || c.cafe === cafe || c.rests.includes(cafe)) && (!find || `${c.id} ${c.preview} ${c.orders.join(' ')}`.toLowerCase().includes(find)));
   ui.chips.replaceChildren(f('all', 'Все'), f('need', `Нужен оператор: ${need}`), f('order', 'С заказом'), f('wa', 'WhatsApp'));
-  ui.list.replaceChildren(...(list.length ? list.map((c) => { const b = button('row' + (c.id === open ? ' on' : ''), () => pickChat(c.id), el('div', `w-11 h-11 rounded-2xl grid place-items-center flex-none ${c.channel === 'whatsapp' ? 't-mint' : 't-sky'}`, icon(c.need ? 'headset' : 'messages-square')), el('div', 'min-w-0 flex-1', el('div', 'flex justify-between gap-2', el('b', '', c.id), el('span', 'text-[14px] text-mut tabular-nums', stamp(c.last))), el('p', 'truncate text-[15px] text-mut', c.preview), el('div', 'flex flex-wrap gap-1.5 mt-1', c.need && el('span', 'st new', 'Нужен оператор'), ...c.orders.slice(-2).map((n) => el('span', 'st done', 'Заказ №' + n)), ...(c.cafe ? [c.cafe] : c.rests.slice(0, 2)).map((n) => el('span', 'st', n))))); if (c.id === open) b.setAttribute('aria-current', 'true'); return b; }) : [el('p', 'text-mut p-4', data.chats.length ? 'Ничего не нашлось.' : 'Диалогов пока нет.')]));
+  ui.list.replaceChildren(...(list.length ? list.map((c) => { const b = button('row' + (c.id === open ? ' on' : ''), () => pickChat(c.id), el('div', `w-11 h-11 rounded-2xl grid place-items-center flex-none ${c.channel === 'whatsapp' ? 'bg-tint' : 'bg-tint'}`, icon(c.need ? 'headset' : 'messages-square')), el('div', 'min-w-0 flex-1', el('div', 'flex justify-between gap-2', el('b', '', c.id), el('span', 'text-[14px] text-mut tabular-nums', stamp(c.last))), el('p', 'truncate text-[15px] text-mut', c.preview), el('div', 'flex flex-wrap gap-1.5 mt-1', c.need && el('span', 'st new', 'Нужен оператор'), ...c.orders.slice(-2).map((n) => el('span', 'st done', 'Заказ №' + n)), ...(c.cafe ? [c.cafe] : c.rests.slice(0, 2)).map((n) => el('span', 'st', n))))); if (c.id === open) b.setAttribute('aria-current', 'true'); return b; }) : [el('p', 'text-mut p-4', data.chats.length ? 'Ничего не нашлось.' : 'Диалогов пока нет.')]));
 }
 const drawList = () => chatList();
 function drawTalk() {
@@ -72,14 +72,14 @@ function drawTalk() {
     if (m.cards) b.append(el('div', 'mt-2 pt-2 border-t border-white/25 text-[14px] flex items-center gap-1.5', icon('layout-grid', 'i w-4! h-4!'), `Окно с вариантами: ${m.cards}`));
     body.append(b, el('div', `text-[13px] text-mut -mt-1 mb-1 ${m.from === 'guest' ? 'self-start pl-3' : 'self-end pr-3'}`, `${who}, ${time(m.at)}`));
   });
-  const inp = el('input', 'flex-1 min-w-0 rounded-full border border-line px-5 min-h-12 placeholder:text-mut'), go = el('button', 'btn-main max-sm:px-4', icon('send'), el('span', 'max-sm:sr-only', 'Ответить')), err = el('p', 'text-bad font-semibold px-5 pb-3'); err.hidden = true; err.setAttribute('role', 'alert');
+  const inp = el('input', 'flex-1 min-w-0 rounded-xl border border-line px-5 min-h-12 placeholder:text-mut'), go = el('button', 'btn-main max-sm:px-4', icon('send'), el('span', 'max-sm:sr-only', 'Ответить')), err = el('p', 'text-bad font-semibold px-5 pb-3'); err.hidden = true; err.setAttribute('role', 'alert');
   inp.placeholder = chat.online ? 'Ответить гостю от имени оператора' : 'Гость ушёл из чата, ответить уже нельзя'; inp.setAttribute('aria-label', 'Ответ гостю'); inp.maxLength = 1000; inp.disabled = go.disabled = !chat.online; inp.value = draft;
   const form = el('form', 'flex gap-2 p-4 bg-card', inp, go); form.onsubmit = async (e) => { e.preventDefault(); const text = inp.value.trim(); if (!text) return; go.disabled = true; const r = await api('message', { method: 'POST', body: JSON.stringify({ chat: open, text }) }).catch(() => null); go.disabled = false; if (r?.ok) { inp.value = ''; await loadChat(); load(); } else { err.textContent = r?.status === 409 ? 'Гость уже не в чате: диалог закрылся после перезапуска сервера.' : 'Не отправилось. Попробуйте ещё раз.'; err.hidden = false; } };
   t.replaceChildren(el('div', 'flex items-center gap-3 px-4 md:px-7 py-3.5 bg-card border-b border-line', back, el('div', 'min-w-0', el('h3', 'font-bold', chat.id), el('p', 'text-[14px] text-mut', `${CH(chat.channel)}${chat.cafe ? ', ' + chat.cafe : ''}, сообщений: ${chat.msgs.length}${chat.orders.length ? ', заказы: №' + chat.orders.join(', №') : ''}`)), chat.need && el('span', 'st new ml-auto', 'Нужен оператор')), body, form, err);
   body.scrollTop = body.scrollHeight; if (focused) inp.focus();
 }
 function chats() {
-  const s = el('input', 'w-full rounded-full border border-line bg-card pl-11 pr-4 min-h-11 placeholder:text-mut'); s.type = 'search'; s.placeholder = 'Гость, текст или номер заказа'; s.setAttribute('aria-label', 'Поиск по чатам'); s.value = find; s.oninput = () => { find = s.value.trim().toLowerCase(); drawList(); };
+  const s = el('input', 'w-full rounded-xl border border-line bg-card pl-11 pr-4 min-h-11 placeholder:text-mut'); s.type = 'search'; s.placeholder = 'Гость, текст или номер заказа'; s.setAttribute('aria-label', 'Поиск по чатам'); s.value = find; s.oninput = () => { find = s.value.trim().toLowerCase(); drawList(); };
   ui.chips = el('div', 'flex flex-wrap gap-1.5'); ui.list = el('div', 'scroll overflow-x-hidden! flex-1 grid grid-cols-[minmax(0,1fr)] content-start gap-1 -mx-2'); ui.talk = el('div', 'flex-1 min-w-0 min-h-0 flex flex-col bg-page');
   ui.left = el('div', 'w-full md:w-[360px] flex-none min-h-0 flex flex-col gap-3 bg-card p-4 md:border-r border-line', el('h2', 'text-2xl font-bold', 'История чатов'), el('div', 'relative', icon('search', 'i absolute left-4 top-3 text-mut'), s), pickCafe(cafe, 'Все кафе', (v) => { cafe = v; drawList(); }), ui.chips, ui.list);
   return (ui.chats = el('div', 'flex-1 min-h-0 flex', ui.left, ui.talk));
@@ -94,7 +94,7 @@ function numbersList() {
   const w = data.wa; ui.wa.replaceChildren(...(w.numbers.length ? w.numbers.map((n) => {
     const err = el('p', 'text-bad font-semibold text-[15px]', n.error); err.hidden = !n.error;
     const off = n.from === 'panel' && button('btn-line ml-auto', async (e) => { if (!off.dataset.sure) { off.dataset.sure = 1; off.textContent = 'Точно отключить?'; return; } off.disabled = true; await api('whatsapp/remove', { method: 'POST', body: JSON.stringify({ id: n.id }) }).catch(() => null); load(); }, 'Отключить');
-    return card('flex flex-col gap-2', el('div', 'flex items-center gap-3', el('div', 'w-11 h-11 rounded-2xl grid place-items-center flex-none t-mint', icon('smartphone')), el('div', 'min-w-0', el('h3', 'font-bold', n.phone || 'Номер из настроек сервера'), el('p', 'text-[14px] text-mut', n.cafe || 'Все 8 ресторанов')), off),
+    return card('flex flex-col gap-2', el('div', 'flex items-center gap-3', el('div', 'w-11 h-11 rounded-2xl grid place-items-center flex-none bg-tint', icon('smartphone')), el('div', 'min-w-0', el('h3', 'font-bold', n.phone || 'Номер из настроек сервера'), el('p', 'text-[14px] text-mut', n.cafe || 'Все 8 ресторанов')), off),
       el('p', 'text-[15px] ' + (n.lastIn ? 'text-ok font-semibold' : 'text-mut'), n.lastIn ? `Работает. Последнее сообщение: ${stamp(n.lastIn)}` : 'Ключи приняты. Сообщений ещё не было: напишите на этот номер из WhatsApp.'), n.max && el('p', 'text-[15px] ' + (n.max - n.sent < 6 ? 'text-bad font-semibold' : 'text-mut'), `Отправлено ${n.sent} из ${n.max} сообщений песочницы`), err, el('p', 'text-[14px] text-mut', `Токен ${n.token}${n.name ? ', ' + n.name : ''}`));
   }) : [card('text-mut', 'Пока ни одного номера. Подключите песочницу, и чаты из WhatsApp появятся в разделе «Чаты».')]));
 }
@@ -104,7 +104,7 @@ function whatsapp() {
   const copy = (name, text) => { const b = button('btn-line flex-none px-4', async () => { try { await navigator.clipboard.writeText(text); b.lastChild.textContent = 'Скопировано'; } catch { getSelection().selectAllChildren(v); } }, icon('copy'), el('span', '', 'Копировать')), v = el('code', 'min-w-0 flex-1 wrap-anywhere text-[15px]', text); return el('div', 'grid gap-1', el('span', 'font-semibold', name), el('div', 'flex items-center gap-3 rounded-2xl bg-soft px-4 py-2.5', v, b)); };
   let own = ''; const sel = pickCafe('', 'Все 8 ресторанов (один общий номер)', (v) => { own = v; });
   const go = el('button', 'btn-main', 'Проверить и подключить'), msg = el('p', 'font-semibold'); msg.hidden = true; msg.setAttribute('role', 'status');
-  const form = el('form', 'bg-card rounded-3xl p-5 shadow-sm grid gap-4', el('h3', 'font-bold text-lg', '2. Подключите номер'), el('label', 'grid gap-1', el('span', 'font-semibold', 'Кафе'), el('span', 'text-[14px] text-mut', 'Для одного кафе бот начнёт подбор с его меню'), sel),
+  const form = el('form', 'bg-card rounded-3xl p-5 grid gap-4', el('h3', 'font-bold text-lg', '2. Подключите номер'), el('label', 'grid gap-1', el('span', 'font-semibold', 'Кафе'), el('span', 'text-[14px] text-mut', 'Для одного кафе бот начнёт подбор с его меню'), sel),
     field('phoneId', 'Phone number ID', 'WhatsApp → API Setup, под тестовым номером'), field('token', 'Access token', 'Там же, кнопка Generate access token', 'password'), field('secret', 'App secret', 'App settings → Basic → Show', 'password'), field('waba', 'WhatsApp Business Account ID, необязательно', 'API Setup. Нужен, если сообщения не приходят'), go, msg);
   form.onsubmit = async (e) => {
     e.preventDefault(); go.disabled = true; go.textContent = 'Проверяю в Meta…'; msg.hidden = true;
@@ -139,7 +139,7 @@ function stats() {
   const act = data.orders.filter((o) => o.status !== 'cancelled'), sum = act.reduce((a, o) => a + o.total, 0), s = data.stats, rest = {};
   act.forEach((o) => o.groups.forEach((g) => { rest[g.restaurant] = (rest[g.restaurant] || 0) + 1; }));
   const facts = [['Заказы', act.length], ['Сумма заказов', money(sum)], ['Средний чек', act.length ? money(Math.round(sum / act.length)) : 'нет данных'], ['Диалоги', s.dialogs], ['Допродажа принята', s.upsellShown ? `${s.upsellTaken} из ${s.upsellShown}` : 'нет данных']];
-  return el('div', 'scroll p-4 md:p-7', el('h2', 'text-2xl font-bold mb-5', 'Аналитика'), el('dl', 'flex flex-wrap gap-x-10 gap-y-4 bg-deep text-white rounded-3xl p-6 mb-4', ...facts.map(([n, v]) => el('div', '', el('dt', 'text-[#b6d3d0]', n), el('dd', 'text-2xl font-bold tabular-nums', String(v))))),
+  return el('div', 'scroll p-4 md:p-7', el('h2', 'text-2xl font-bold mb-5', 'Аналитика'), el('dl', 'flex flex-wrap gap-x-10 gap-y-4 bg-deep text-white rounded-3xl p-6 mb-4', ...facts.map(([n, v]) => el('div', '', el('dt', 'text-[#c9cbcf]', n), el('dd', 'text-2xl font-bold tabular-nums', String(v))))),
     el('div', 'grid gap-4 md:grid-cols-2 items-start', bars('Искали, но не нашли', data.notFound, 'Пока всё находилось.'), bars('Популярные запросы', data.queries, 'Запросов пока нет.'), bars('Заказы по ресторанам', Object.entries(rest).sort((a, b) => b[1] - a[1]), 'Заказов пока нет.'),
       card('', el('h3', 'font-bold text-lg mb-3', 'Вопросы оператору'), ...(data.requests.length ? data.requests.slice(0, 12).map((x) => el('div', 'it', el('span', 'min-w-0 wrap-anywhere', `${x.type}: ${x.text}`), el('span', 'font-normal! text-mut', stamp(x.at)))) : [el('p', 'text-mut', 'Вопросов нет.')]))));
 }

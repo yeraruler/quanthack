@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { newSession, handle } from './dialog.js';
 import { Store, hide } from './store.js';
-import { cardsView } from './cards.js';
+import { cardsView, hasPhoto } from './cards.js';
 import { BY_ID, MENU, RESTAURANTS, title } from './menu.js';
 import { nameEn } from './en.js';
 import { toEn } from './en-text.js';
@@ -23,7 +23,7 @@ const PAGES = { '/': page('index.html'), '/admin': page('admin.html') };
 const TYPES = { css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml', woff2: 'font/woff2', txt: 'text/plain; charset=utf-8', png: 'image/png', webmanifest: 'application/manifest+json' };
 const ASSETS = Object.fromEntries(readdirSync(new URL('../public/assets', import.meta.url)).map((f) => ['/assets/' + f, [page('assets/' + f), TYPES[f.split('.').pop()] || 'application/octet-stream']]));
 
-const KIND_ORDER = ['combo', 'company', 'main', 'breakfast', 'soup', 'salad', 'snack', 'side', 'kids', 'pastry', 'dessert', 'bread', 'sauce', 'drink'];
+const KIND_ORDER = ['main', 'company', 'combo', 'breakfast', 'soup', 'salad', 'snack', 'side', 'kids', 'pastry', 'dessert', 'bread', 'sauce', 'drink'];
 const hits = new Map(); // защита от потока сообщений, счёт за минуту
 setInterval(() => hits.clear(), 60e3).unref();
 
@@ -42,7 +42,7 @@ function record(store, s, before, text, parsed, r, act, voice) {
   const maybeAddress = before.askedAddress && !act && !s.d.address && !parsed.type && !parsed.pay && !parsed.time && !parsed.dishes.length && !parsed.yes && !parsed.no;
   let guest = parsed?.address ? hide(text, parsed.address) : hide(text, s.d.address);
   if (maybeAddress || (parsed?.address && guest === text)) guest = '[адрес скрыт]';
-  store.say(s.mask, s.channel, 'guest', (voice ? '🎤 ' : '') + guest);
+  store.say(s.mask, s.channel, 'guest', (voice ? 'Голосовое: ' : '') + guest);
   const c = store.say(s.mask, s.channel, 'bot', hide(r.text, s.d.address), r.cards && { cards: r.cards.ids.length });
   if (s.home) c.cafe = s.home;
   c.rests = [...new Set([...(c.rests || []), ...s.cart.map((x) => BY_ID[x.id].restaurant)])]; // по каким кафе был разговор
@@ -87,8 +87,8 @@ export const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x'); const path = url.pathname;
   res.setHeader('x-content-type-options', 'nosniff'); res.setHeader('referrer-policy', 'no-referrer');
   try {
-    if (req.method === 'GET' && PAGES[path]) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'" }); return res.end(PAGES[path]); }
-    if (req.method === 'GET' && ASSETS[path]) { res.writeHead(200, { 'content-type': ASSETS[path][1], 'cache-control': /\.woff2$|\/food-/.test(path) ? 'public, max-age=604800' : 'no-cache' }); return res.end(ASSETS[path][0]); }
+    if (req.method === 'GET' && PAGES[path]) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://thb.tildacdn.pro; frame-ancestors 'none'" }); return res.end(PAGES[path]); }
+    if (req.method === 'GET' && ASSETS[path]) { res.writeHead(200, { 'content-type': ASSETS[path][1], 'cache-control': path.endsWith('.woff2') ? 'public, max-age=604800' : 'no-cache' }); return res.end(ASSETS[path][0]); }
     if (path === '/health') return json(res, 200, { ok: true, storage: redisOn ? 'redis' : 'memory', whatsapp: wa.waOn(), voice: voiceOn, llm: llmOn, model: llmStats });
 
     if (path === '/api/info') return json(res, 200, RESTAURANTS.map((r) => ({ name: r.name, about: [...WHY[r.name], toEn(WHY[r.name][0])], hours: hoursText(r.name), open: isOpen(r.name, nowMin()) })));
@@ -97,6 +97,7 @@ export const server = createServer(async (req, res) => {
       const r = RESTAURANTS.find((x) => x.name === url.searchParams.get('r')); if (!r) return json(res, 404, { error: 'not found' });
       const lang = ['kz', 'en'].includes(url.searchParams.get('lang')) ? url.searchParams.get('lang') : 'ru', by = {};
       for (const m of MENU) if (m.restaurant === r.name) (by[m.kind] ??= []).push(m.id);
+      for (const k in by) by[k].sort((a, b) => !hasPhoto(a) - !hasPhoto(b)); // сначала блюда с фото
       return json(res, 200, { name: r.name, branches: r.branches, groups: KIND_ORDER.filter((k) => by[k]).map((kind) => ({ kind, items: cardsView({ ids: by[kind] }, lang).items })) });
     }
 
@@ -130,7 +131,7 @@ export const server = createServer(async (req, res) => {
         let r, text = m.text, voice = false;
         if (!text && m.audio && m.number === 'd360') return wa.noVoice360(); // файл не получить, а ответ потратил бы сообщение из лимита
         if (!text && m.audio) { const a = await wa.media(m.number, m.audio).catch(() => null); text = a && await transcribe(a.data, a.type); voice = true; if (!/[\p{L}\d]/u.test(text || '')) text = null; }
-        if (text) { r = await reply(`wa:${m.number}:${m.from}`, 'whatsapp', text, m.pick && Object.hasOwn(BY_ID, m.pick) ? { id: m.pick } : undefined, voice); if (voice) r.text = `🎤 «${text}»\n\n${r.text}`; }
+        if (text) { r = await reply(`wa:${m.number}:${m.from}`, 'whatsapp', text, m.pick && Object.hasOwn(BY_ID, m.pick) ? { id: m.pick } : undefined, voice); if (voice) r.text = `«${text}»\n\n${r.text}`; }
         else if (voice) r = { text: 'Не удалось разобрать голосовое. Напишите, пожалуйста, текстом.\nДауыстық хабарды түсіне алмадым, мәтінмен жазыңызшы.\nI could not make out the voice message, please type it.', buttons: [] };
         else r = { text: 'Понимаю текст и голосовые. Напишите, чего хочется, сколько вас и бюджет.\nМәтін мен дауыстық хабарды түсінемін.\nI understand text and voice messages.', buttons: [] };
         await toGuest(`wa:${m.number}:${m.from}`, r);

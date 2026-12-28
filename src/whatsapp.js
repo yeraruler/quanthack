@@ -131,7 +131,7 @@ function textPayloads(to, text, buttons) {
 // Для песочницы: весь ответ одним сообщением, чтобы 25 хватило на съёмку. Кнопки становятся первыми строками списка
 export function compact(to, { text, buttons = [], cards }, plain) {
   const base = { messaging_product: 'whatsapp', recipient_type: 'individual', ...(/^\d+$/.test(to) ? { to } : { recipient: to }) };
-  if (plain) return { ...base, type: 'text', text: { body: [text, buttons.length && '👉 ' + buttons.join(' / ')].filter(Boolean).join('\n\n').slice(0, 4096) } };
+  if (plain) return { ...base, type: 'text', text: { body: [text, buttons.length && `[ ${buttons.join(' / ')} ]`].filter(Boolean).join('\n\n').slice(0, 4096) } };
   if (cards && text.length <= 1024) {
     const m = listMessage(base, cards), rows = buttons.filter((x) => x.length <= 24).slice(0, 3).map((t, i) => ({ id: 'b' + i, title: t })), a = m.interactive.action;
     m.interactive.body.text = text; a.sections[0].rows = a.sections[0].rows.slice(0, 10 - rows.length); if (rows.length) a.sections.unshift({ title: { kz: 'Тапсырыс', en: 'Order' }[cards.lang] || 'Заказ', rows }); return m;

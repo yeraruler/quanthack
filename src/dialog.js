@@ -76,8 +76,8 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act }
   };
   const allergyNote = () => {
     const list = [...(q.allergens || [])];
-    if (list.length || q.allergy) return L(`⚠️ Аллергия${list.length ? ` (${list.map((k) => INGN(k, 'ru')).join(', ')})` : ''}: в базе только главные ингредиенты, полного состава и данных о следах аллергенов нет. Гарантировать безопасность не могу, поэтому передам вопрос оператору: до его ответа не ешьте блюдо.`,
-      `⚠️ Аллергия${list.length ? ` (${list.map((k) => INGN(k, 'kz')).join(', ')})` : ''}: базада тек негізгі ингредиенттер бар, толық құрамы жоқ. Қауіпсіздігіне кепілдік бере алмаймын, сұрақты операторға жеткіземін: ол жауап бергенше тағамды жемеңіз.`);
+    if (list.length || q.allergy) return L(`Аллергия${list.length ? ` (${list.map((k) => INGN(k, 'ru')).join(', ')})` : ''}: в базе только главные ингредиенты, полного состава и данных о следах аллергенов нет. Гарантировать безопасность не могу, поэтому передам вопрос оператору: до его ответа не ешьте блюдо.`,
+      `Аллергия${list.length ? ` (${list.map((k) => INGN(k, 'kz')).join(', ')})` : ''}: базада тек негізгі ингредиенттер бар, толық құрамы жоқ. Қауіпсіздігіне кепілдік бере алмаймын, сұрақты операторға жеткіземін: ол жауап бергенше тағамды жемеңіз.`);
     const ex = q.exclude || [];
     if (ex.length) return L(`Без ${ex.map((k) => GEN[k] || INGN(k, 'ru')).join(', ')}: беру только блюда, где этого нет в описании. Полного состава в базе нет, поэтому добавлю пометку для кухни, оператор подтвердит.`, `«${ex.map((k) => INGN(k, 'kz')).join(', ')}» жоқ: сипаттамасында ол көрсетілмеген тағамдарды таңдадым. Толық құрамы базада жоқ, сондықтан асханаға белгі қоямын, оператор растайды.`);
     if (q.veg) return L(`Подобрал блюда, где в описании нет мяса и рыбы${q.vegan ? ', молочного и яиц' : ''}. Бульоны и соусы в базе расписаны не всегда, оператор уточнит у кухни.`, `Сипаттамасында ет пен балық жоқ тағамдарды таңдадым${q.vegan ? ' (сүт пен жұмыртқасыз)' : ''}. Сорпа мен тұздық құрамы толық жазылмаған, оператор асханадан нақтылайды.`);
@@ -138,7 +138,7 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act }
   const confirmText = () => {
     s.step = 'confirm'; s.await = []; s.pending = { k: 'confirm' };
     const g = groups(s.cart), sum = total(s.cart);
-    const lines = [L('*Проверьте заказ:*', '*Тапсырысты тексеріңіз:*'), g.map((x) => `*${x.restaurant}*\n${x.items.map(line).join('\n')}${g.length > 1 ? `\n${L('Сумма', 'Сомасы')}: ${money(x.total)}` : ''}${d.type === 'delivery' ? `\n🚚 ${deliveryText(x, d.zone, d.type)}` : ''}`).join('\n\n')];
+    const lines = [L('*Проверьте заказ:*', '*Тапсырысты тексеріңіз:*'), g.map((x) => `*${x.restaurant}*\n${x.items.map(line).join('\n')}${g.length > 1 ? `\n${L('Сумма', 'Сомасы')}: ${money(x.total)}` : ''}${d.type === 'delivery' ? `\n${deliveryText(x, d.zone, d.type)}` : ''}`).join('\n\n')];
     const pays = g.filter((x) => d.type === 'delivery' && x.total < freeFrom(d.zone)).length;
     lines.push(L(`*Итого за блюда: ${money(sum)}*${pays ? ` + курьер от ${money(pays * DELIVERY.courier_from_kzt)}` : ''}`, `*Тағамдар үшін барлығы: ${money(sum)}*${pays ? ` + курьер ${money(pays * DELIVERY.courier_from_kzt)} бастап` : ''}`));
     const where = d.type === 'delivery' ? L(`Доставка: ${d.address} (${d.zone === 'suburb' ? 'за город' : 'по городу'})`, `Жеткізу: ${d.address} (${d.zone === 'suburb' ? 'қала сырты' : 'қала іші'})`) : L('Самовывоз: ', 'Өзіңіз алып кетесіз: ') + g.map((x) => `${x.restaurant}, ${R[x.restaurant].branches[x.restaurant === TRA ? d.branch : 0].address}`).join('; ');
@@ -720,7 +720,7 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act }
     s.orderNo = o.no; s.step = 'placed'; s.pending = null; s.await = [];
     if (q.allergy) store?.request({ user: s.mask, type: 'аллергия', text: `Заказ №${o.no}: ${noteList(true).join('; ')}` });
     const rs = orderRests();
-    say(`✅ Заказ *№${o.no}* принят и передан оператору.\n${rs.join(' + ')}, ${money(total(s.cart))}, ${type === 'delivery' ? 'доставка' : 'самовывоз'} ${when(d.t, now)}.\nОператор подтвердит итоговую цену${type === 'delivery' ? ' и курьера' : ''}. Приятного аппетита!`, `✅ *№${o.no}* тапсырыс қабылданып, операторға жіберілді.\n${rs.join(' + ')}, ${money(total(s.cart))}, ${type === 'delivery' ? 'жеткізу' : 'өзіңіз алып кетесіз'}: ${when(d.t, now, 'kz')}.\nСоңғы бағаны оператор растайды. Ас болсын!`);
+    say(`Заказ *№${o.no}* принят и передан оператору.\n${rs.join(' + ')}, ${money(total(s.cart))}, ${type === 'delivery' ? 'доставка' : 'самовывоз'} ${when(d.t, now)}.\nОператор подтвердит итоговую цену${type === 'delivery' ? ' и курьера' : ''}. Приятного аппетита!`, `*№${o.no}* тапсырыс қабылданып, операторға жіберілді.\n${rs.join(' + ')}, ${money(total(s.cart))}, ${type === 'delivery' ? 'жеткізу' : 'өзіңіз алып кетесіз'}: ${when(d.t, now, 'kz')}.\nСоңғы бағаны оператор растайды. Ас болсын!`);
     return { ...done(), order: o };
   }
 }
