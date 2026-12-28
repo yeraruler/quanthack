@@ -21,22 +21,32 @@ function plateful(part, eager) { // блюдо из частей: всё в пр
   const box = el('div', 'food ' + part, base, shade, ...bits); box.setAttribute('aria-hidden', 'true'); return { box, bits, base, shade };
 }
 
+// Полупрозрачный фон: названия всех ресторанов группы рядами, ряды едут навстречу друг другу
+function wall(rows) {
+  const names = rests.map((r) => r.name), lines = Array.from({ length: rows }, (_, i) => el('p', '', ...Array.from({ length: 4 }, (_, j) => el('span', (i + j) % 2 ? 'line' : '', names[(i * 4 + (i >> 1) * 2 + j) % names.length]))));
+  lines.forEach((e, i) => e.style.setProperty('--i', i));
+  const two = [0, 1].map((k) => el('div', '', ...lines.filter((_, i) => i % 2 === k))), box = el('div', 'wall', ...two); box.setAttribute('aria-hidden', 'true'); // всего два слоя: слабому телефону так заметно легче
+  return { box, move(p, vw) { two.forEach((e, k) => { e.style.transform = `translateX(${k ? -vw * 0.3 + p * vw * 0.3 : -vw * 0.08 - p * vw * 0.3}px)`; }); } };
+}
+
 // Возвращает { top, end, stop }: сцены, финал и отключение
 function story(l, dishes) {
   const name = (d) => el('p', 'what', el('b', '', d.name), ` ${d.restaurant}, ${money(d.price)}`);
-  const acts = TALE.map((a, i) => { const d = dishes.find((x) => x.id === a.id), f = plateful(a.part, i === 0), txt = el('div', 'txt', el('h3', 'text-balance', a.h[l]), el('p', 'text-pretty', a.p[l].replace(/(\d) (?=\d{3}|₸)/g, '$1\u00a0')), d && el('div', 'deal', name(d), button('want', () => send(d.name, { id: d.id }), ['Заказать', 'Тапсырыс беру', 'Order'][l], icon('arrow-right')))); return { ...f, a, txt, sc: el('div', 'act act' + i, txt, el('div', 'dishbox', f.box)) }; });
+  const acts = TALE.map((a, i) => { const d = dishes.find((x) => x.id === a.id), f = plateful(a.part, i === 0), txt = el('div', 'txt', el('h3', 'text-balance', a.h[l]), el('p', 'text-pretty', a.p[l].replace(/(\d) (?=\d{3}|₸)/g, '$1\u00a0')), d && el('div', 'deal', name(d), button('want', () => send(d.name, { id: d.id }), ['Заказать', 'Тапсырыс беру', 'Order'][l], icon('arrow-right')))); const bg = wall(8); return { ...f, a, txt, bg, sc: el('div', 'act act' + i, bg.box, txt, el('div', 'dishbox', f.box)) }; });
   const wipes = [el('i', 'wipe w1'), el('i', 'wipe w2')], stage = el('div', 'stage', ...wipes, ...acts.map((x) => x.sc)), top = el('section', 'story', stage);
-  const trio = ['sushi', 'pizza', 'cake'].map((p) => plateful(p)), end = el('section', 'finish', el('h3', 'text-balance', ['Голодны? Просто напишите', 'Қарныңыз ашты ма? Жаза салыңыз', 'Hungry? Just write'][l]), button('want', () => { log.scrollTo({ top: 0, behavior: calm.matches ? 'auto' : 'smooth' }); $('t').focus({ preventScroll: true }); }, ['Написать гиду', 'Гидке жазу', 'Write to the guide'][l], icon('arrow-up')), el('div', 'trio', ...trio.map((x) => x.box)));
+  const back0 = wall(3), trio = ['sushi', 'pizza', 'cake'].map((p) => plateful(p)), end = el('section', 'finish', back0.box, el('h3', 'text-balance', ['Голодны? Просто напишите', 'Қарныңыз ашты ма? Жаза салыңыз', 'Hungry? Just write'][l]), button('want', () => { log.scrollTo({ top: 0, behavior: calm.matches ? 'auto' : 'smooth' }); $('t').focus({ preventScroll: true }); }, ['Написать гиду', 'Гидке жазу', 'Write to the guide'][l], icon('arrow-up')), el('div', 'trio', ...trio.map((x) => x.box)));
   let vh = 1, vw = 1, size = 1, len = 1, tall = false, cur = null, raf = 0, last = 0, dead = false;
-  const set = (e, tr, o) => { e.style.transform = tr; if (o != null) e.style.opacity = o; };
+  const seen = new WeakMap(), put = (e, k, v) => { let m = seen.get(e); if (!m) seen.set(e, m = {}); if (m[k] === v) return; m[k] = v; if (k === 'inert') e.inert = v; else e.style[k] = v; }; // пишем в страницу только то, что изменилось
+  const set = (e, tr, o) => { put(e, 'transform', tr); if (o != null) put(e, 'opacity', String(Math.round(o * 1000) / 1000)); };
   const measure = () => { vh = log.clientHeight; vw = log.clientWidth; top.style.setProperty('--vh', vh + 'px'); len = Math.max(vh * 1.05, 420); top.style.height = vh + len * 2.62 + 'px'; size = acts[0].box.offsetWidth || 1; tall = matchMedia('(max-aspect-ratio: 4/5) and (min-height: 441px)').matches; cur = null; wake(); };
-  function draw(u) {
+  function draw(u, y) { // y: где сейчас финал, размеры читаем до записи, чтобы не считать страницу дважды
     const turn = calm.matches ? 0.25 : 1; // на устройстве просили меньше движения: крутим и бросаем слабее
     wipes.forEach((w, i) => { const q = soft(span(u, i + 0.8, i + 1.06)); set(w, `scale(${q * Math.hypot(vw, vh) / 330})`); });
     acts.forEach((x, k) => {
-      const p = u - k, on = p > (k ? -0.2 : -9) && p < (k < 2 ? 1.12 : 9); x.sc.style.visibility = on ? '' : 'hidden'; if (!on) { x.txt.inert = true; return; }
+      const p = u - k, on = p > (k ? -0.2 : -9) && p < (k < 2 ? 1.12 : 9); put(x.sc, 'visibility', on ? 'visible' : 'hidden'); if (!on) { put(x.txt, 'inert', true); return; }
       const out = k < 2 ? span(p, 0.78, 1.06) : 0, into = k ? span(p, 0, 0.2) : span(p, -0.75, -0.3), gone = k < 2 ? span(p, 0.78, 0.92) : 0;
-      set(x.txt, `translateY(${(1 - soft(into)) * 60 - gone * 60}px)`, into * (1 - gone)); x.txt.inert = into < 0.5 || gone > 0.5;
+      set(x.txt, `translateY(${(1 - soft(into)) * 60 - gone * 60}px)`, into * (1 - gone)); put(x.txt, 'inert', into < 0.5 || gone > 0.5);
+      x.bg.move(p, vw); put(x.bg.box, 'opacity', String(Math.round(into * (1 - gone) * 100) / 100));
       const go = out * out;
       if (k === 0) {
         const all = soft(span(p, -0.6, 0.55)); set(x.box, `translateX(${-go * (vw * 0.5 + size)}px) rotate(${((1 - all) * -150 + p * 24 - go * 260) * turn}deg)`);
@@ -44,16 +54,16 @@ function story(l, dishes) {
       } else {
         set(x.box, `translateY(${-go * (vh + size) * 0.75}px) rotate(${go * -18 * turn}deg)`); const pl = soft(span(p, -0.14, 0.12)); set(x.base, `translateY(${(1 - pl) * vh * 0.8}px)`, 1);
         const step = k === 1 ? 0.042 : 0.13, drop = tall ? size * 0.45 : vh * 0.85; // на телефоне падают из-под текста, а не поверх него
-        if (x.shade) x.shade.style.opacity = span(p, 0.2, 0.26);
+        if (x.shade) put(x.shade, 'opacity', String(span(p, 0.2, 0.26)));
         x.bits.forEach((b, i) => { const s = 0.05 + i * step, q = span(p, s, s + 0.2), side = i % 2 ? 1 : -1; set(b, `translate(${(1 - q) * side * size * (k === 1 ? 0.16 : 0.05)}px,${(bounce(q) - 1) * drop}px) rotate(${(1 - Math.min(1, q / 0.62)) * side * (k === 1 ? 70 : 16) * turn}deg)`, tall ? span(q, 0.02, 0.3) : q > 0 ? 1 : 0); });
       }
     });
-    const y = end.getBoundingClientRect(), e = span(log.getBoundingClientRect().bottom - y.top, 0, y.height); trio.forEach((x, i) => set(x.box, `translateY(${(1 - soft(e)) * (i === 1 ? 70 : 110)}%) rotate(${i === 1 ? (1 - e) * 120 * turn : 0}deg)`));
+    const e = span(vh - y.top, 0, y.h); if (!e) return; back0.move(e, vw); trio.forEach((x, i) => set(x.box, `translateY(${(1 - soft(e)) * (i === 1 ? 70 : 110)}%) rotate(${i === 1 ? (1 - e) * 120 * turn : 0}deg)`));
   }
   // Плавно догоняем прокрутку. Когда догнали, цикл останавливается и не тратит батарею
   function frame(now) {
-    raf = 0; if (dead || !top.isConnected) return; const to = -(top.getBoundingClientRect().top - log.getBoundingClientRect().top) / len, dt = Math.min(now - last, 50); last = now;
-    cur = cur == null ? to : cur + (to - cur) * (1 - Math.exp(-dt / 70)); if (Math.abs(to - cur) < 0.0006) cur = to; draw(cur); if (cur !== to) raf = requestAnimationFrame(frame);
+    raf = 0; if (dead || !top.isConnected) return; const y0 = log.getBoundingClientRect().top, to = -(top.getBoundingClientRect().top - y0) / len, fin = end.getBoundingClientRect(), y = { top: fin.top - y0, h: fin.height }, dt = Math.min(now - last, 50); last = now;
+    cur = cur == null ? to : cur + (to - cur) * (1 - Math.exp(-dt / 70)); if (Math.abs(to - cur) < 0.0006) cur = to; draw(cur, y); if (cur !== to) raf = requestAnimationFrame(frame);
   }
   function wake() { if (!raf && !dead) { last = performance.now(); raf = requestAnimationFrame(frame); } }
   const ro = new ResizeObserver(measure); ro.observe(log); log.addEventListener('scroll', wake, { passive: true });
