@@ -17,7 +17,6 @@ Object.assign(UI, {
   proto: ['Это прототип: оплата имитируется, адрес пишите вымышленный. Голосовые распознаёт Google Gemini, запись мы не храним. Фото блюд: aktobefood.kz.', 'Бұл прототип: төлем имитация, ойдан шығарылған мекенжай жазыңыз. Дауысты Google Gemini таниды, жазбаны сақтамаймыз. Тағам фотолары: aktobefood.kz.', 'This is a prototype: payment is simulated, please use a made-up address. Voice is transcribed by Google Gemini, we do not keep the recording. Dish photos: aktobefood.kz.'],
   mic: ['Сказать голосом', 'Дауыспен айту', 'Speak'], rec: ['Говорите', 'Айтыңыз', 'Speak now'], recSend: ['Отправить голосовое', 'Дауысты жіберу', 'Send voice message'], recStop: ['Отменить запись', 'Жазуды тоқтату', 'Cancel recording'], heard: ['Слушаю запись…', 'Жазбаны тыңдап жатырмын…', 'Listening…'],
   denied: ['Нет доступа к микрофону. Разрешите его в настройках браузера или напишите текстом.', 'Микрофонға рұқсат жоқ. Браузер баптауында рұқсат беріңіз немесе мәтінмен жазыңыз.', 'No microphone access. Allow it in the browser settings or type your message.'],
-  play: ['Включить анимацию', 'Анимацияны қосу', 'Play animation'], pause: ['Остановить анимацию', 'Анимацияны тоқтату', 'Pause animation'],
   zoom: ['Увеличить фото', 'Фотоны үлкейту', 'Zoom photo'],
   unheard: ['Не расслышал. Скажите ещё раз, ближе к микрофону, или напишите текстом.', 'Естімей қалдым. Микрофонға жақынырақ қайталаңыз немесе мәтінмен жазыңыз.', 'I did not catch that. Please say it again closer to the microphone, or type it.'], voiceDown: ['Сейчас не получается распознать голос. Напишите, пожалуйста, текстом.', 'Қазір дауысты тани алмай тұрмын. Мәтінмен жазыңызшы.', 'I cannot transcribe voice right now. Please type your message.'],
 });
@@ -45,7 +44,7 @@ const cutPic = (p, w, c) => {
   im.alt = ''; im.decoding = 'async'; im.loading = 'lazy'; im.draggable = false; im.onload = () => box.classList.add('in'); im.onerror = () => box.replaceWith(blank(c)); im.src = shotUrl(p, px(w / Math.max(bw, 0.45))); return box;
 };
 const pic = (p, w, c = '') => { if (!p) return blank(c); if (CUT[p]) return cutPic(p, w, c); const e = el('img', 'ph ' + c); e.alt = ''; e.onload = () => { if (!calm.matches && !e.dataset.in) { e.dataset.in = '1'; lib.animate(e, { opacity: [0, 1] }, { duration: 0.25 }); } }; e.decoding = 'async'; e.loading = 'lazy'; e.draggable = false; e.onerror = () => e.replaceWith(blank(c)); e.src = shotUrl(p, px(w)); return e; };
-const calm = { get matches() { return mkCalm.on(); } }; // движение отключено на устройстве или кнопкой на герое
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
 // эмблема прямо в разметке, чтобы лепестки могли загораться по одному
 const PETAL = 'M0-7.2C3.6-9.6 5.3-13 5.3-16.2A5.3 5.3 0 0 0-5.3-16.2C-5.3-13-3.6-9.6 0-7.2Z';
 function thinking() { const d = el('div', 'm b think'); d.innerHTML = `<svg viewBox="8 6 48 49" aria-hidden="true"><circle cx="32" cy="30.7" r="24" fill="#17181a"/><g transform="translate(32 30.7)">${Array.from({ length: 8 }, (_, i) => `<path class="p p${i}" d="${PETAL}" transform="rotate(${i * 45})" fill="${i === 1 ? '#ff5a36' : '#ffbe1a'}"/>`).join('')}<circle r="3.6" fill="#fff"/></g></svg>`; d.append(el('span', '', t('typing'))); return d; }
@@ -256,24 +255,28 @@ if (navigator.mediaDevices?.getUserMedia && window.MediaRecorder) $('mic').oncli
 // Герой страницы: барсёнок-повар из Blender (scripts/hero.py). Кадры лежат одним файлом, рисуем их на canvas:
 // сначала появление (0-39), потом бесконечная петля (40-111). Прозрачность и точная стыковка работают во всех браузерах.
 const guide = (() => {
-  const IN = 40, LOOP = 72, FPS = 24, still = el('img', 'still'), c = el('canvas'), sw = button('sw', () => { mkCalm.set(!calm.matches); label(); if (!calm.matches) load(); }), box = el('div', 'guide', still, c, sw); c.setAttribute('aria-hidden', 'true'); still.alt = '';
-  const label = () => { const k = calm.matches ? 'play' : 'pause'; sw.replaceChildren(icon(k)); sw.setAttribute('aria-label', t(k)); sw.title = t(k); }; still.src = '/assets/hero.webp'; still.hidden = true;
-  let frames = null, busy = false, last = 0, at = 0, shown = -1, wait = false; const g = c.getContext('2d');
+  const IN = 40, LOOP = 72, FPS = 24, still = el('img', 'still'), c = el('canvas'), box = el('div', 'guide', still, c); box.setAttribute('aria-hidden', 'true'); still.alt = '';
+  still.src = '/assets/hero.webp'; still.hidden = true;
+  const frames = []; let last = 0, at = 0, shown = -1, wait = false; const g = c.getContext('2d');
   const draw = async (i) => { wait = true; try { const b = await createImageBitmap(frames[i]); if (c.width !== b.width) { c.width = b.width; c.height = b.height; } g.clearRect(0, 0, c.width, c.height); g.drawImage(b, 0, 0); b.close(); shown = i; still.hidden = true; } catch { /* кадр пропускаем */ } wait = false; };
   const tick = (now) => {
-    requestAnimationFrame(tick); const d = Math.min(now - last, 100); last = now; if (wait || calm.matches || document.hidden || !box.isConnected) return; const y = box.getBoundingClientRect(); if (y.bottom < 0 || y.top > innerHeight || !y.width) return;
-    at += d / 1000; const f = Math.floor(at * FPS), i = f < IN + LOOP ? Math.max(0, f) : IN + ((f - IN) % LOOP); if (i !== shown) draw(i);
+    requestAnimationFrame(tick); const d = Math.min(now - last, 100); last = now; if (wait || document.hidden || !box.isConnected) return; const y = box.getBoundingClientRect(); if (y.bottom < 0 || y.top > innerHeight || !y.width) return;
+    const was = at; at += d / 1000; const f = Math.floor(at * FPS), i = f < IN + LOOP ? f : IN + ((f - IN) % LOOP); if (!frames[i]) at = was; else if (i !== shown) draw(i); // кадр ещё едет по сети: ждём его
   };
-  const load = () => {
-    if (frames || busy) return; busy = true; const late = setTimeout(() => { still.hidden = false; }, 2500);
-    fetch(`/assets/hero-${innerWidth >= 820 ? 'l' : 's'}.bin`).then((r) => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then((b) => {
-      const n = new Uint32Array(b, 0, 1)[0], size = new Uint32Array(b, 4, n); let p = 4 + n * 4; frames = [...size].map((s) => { const x = new Blob([new Uint8Array(b, p, s)], { type: 'image/webp' }); p += s; return x; });
-      clearTimeout(late); last = performance.now(); requestAnimationFrame(tick);
-    }).catch(() => { clearTimeout(late); still.hidden = false; busy = false; });
-  };
-  // просили меньше движения или экономить трафик: показываем один кадр, анимация по кнопке
-  if (navigator.connection?.saveData && !mkCalm.asked()) mkCalm.set(true, true); if (calm.matches) still.hidden = false; else load();
-  label(); box.label = label;
+  // Анимация идёт сама и начинается, не дожидаясь конца загрузки: кадры разбираем по мере поступления
+  (async () => {
+    const late = setTimeout(() => { still.hidden = shown >= 0; }, 1500);
+    try {
+      const r = await fetch(`/assets/hero-${innerWidth >= 820 ? 'l' : 's'}.bin`); if (!r.ok) throw 0;
+      let buf = new Uint8Array(4e6), have = 0, p = 0, size = null;
+      for (const rd = r.body.getReader(); ;) {
+        const { done, value } = await rd.read(); if (done) break;
+        if (have + value.length > buf.length) { const b = new Uint8Array((have + value.length) * 2); b.set(buf); buf = b; } buf.set(value, have); have += value.length;
+        if (!size && have >= 4) { const n = new Uint32Array(buf.buffer, 0, 1)[0]; if (have >= 4 + n * 4) { size = [...new Uint32Array(buf.buffer, 4, n)]; p = 4 + n * 4; } }
+        while (size && frames.length < size.length && have >= p + size[frames.length]) { const k = size[frames.length]; frames.push(new Blob([buf.slice(p, p + k)], { type: 'image/webp' })); p += k; if (frames.length === 12) { last = performance.now(); requestAnimationFrame(tick); } }
+      }
+    } catch { still.hidden = shown >= 0; } clearTimeout(late);
+  })();
   return box;
 })();
 // Приветствие при первом входе: гость выбирает язык одним нажатием, барсёнок переезжает на главную
@@ -314,7 +317,7 @@ $('new').onclick = () => { if (!busy && !rec) hello(); };
 const place = (r, before) => button('row hover:bg-card!', () => { before?.(); openPlace(r); }, badge(r.name), el('div', 'min-w-0', el('b', 'block leading-snug', r.name), el('span', 'block text-[14px] leading-snug text-mut', r.about[L()].split(':')[0]), el('span', `block text-[14px] ${r.open ? 'text-mut' : 'text-bad font-semibold'}`, r.open ? r.hours : `${t('closed')}, ${r.hours}`)));
 function setLang(k) { S.lang = k; save(); if (S.h.length) { cart(S.cart); labels(); } else hello(); }
 function labels() {
-  document.documentElement.lang = S.lang === 'kz' ? 'kk' : S.lang || 'ru'; guide.label(); $('newT').textContent = t('fresh'); $('rsT').textContent = $('placesT').textContent = t('rests'); $('prefsB').setAttribute('aria-label', t('prefs')); themes(); $('t').placeholder = t('hint'); $('go').setAttribute('aria-label', t('send')); $('mic').setAttribute('aria-label', t('mic')); $('mic').title = t('mic');
+  document.documentElement.lang = S.lang === 'kz' ? 'kk' : S.lang || 'ru'; $('newT').textContent = t('fresh'); $('rsT').textContent = $('placesT').textContent = t('rests'); $('prefsB').setAttribute('aria-label', t('prefs')); themes(); $('t').placeholder = t('hint'); $('go').setAttribute('aria-label', t('send')); $('mic').setAttribute('aria-label', t('mic')); $('mic').title = t('mic');
   segment($('lang'), LANGS, S.lang || 'ru', setLang);
   if (!rests.length) return; $('openNow').textContent = t('openNow').replace('#', rests.filter((r) => r.open).length);
   $('rs').replaceChildren(...rests.map((r) => place(r)));
