@@ -88,11 +88,13 @@ export const server = createServer(async (req, res) => {
   res.setHeader('x-content-type-options', 'nosniff'); res.setHeader('referrer-policy', 'no-referrer');
   try {
     if (req.method === 'GET' && PAGES[path]) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://thb.tildacdn.pro; frame-ancestors 'none'" }); return res.end(PAGES[path]); }
-    if (req.method === 'GET' && /^\/assets\/cut\/\d+\.webp$/.test(path)) { let b; try { b = readFileSync(new URL('../public' + path, import.meta.url)); } catch { return json(res, 404, { error: 'not found' }); } res.writeHead(200, { 'content-type': 'image/webp', 'cache-control': 'public, max-age=604800' }); return res.end(b); }
+    if (req.method === 'GET' && /^\/assets\/(cut|scene)\/[a-z0-9-]+\.webp$/i.test(path)) { let b; try { b = readFileSync(new URL('../public' + path, import.meta.url)); } catch { return json(res, 404, { error: 'not found' }); } res.writeHead(200, { 'content-type': 'image/webp', 'cache-control': 'public, max-age=604800' }); return res.end(b); }
     if (req.method === 'GET' && ASSETS[path]) { res.writeHead(200, { 'content-type': ASSETS[path][1], 'cache-control': /\.(woff2|bin)$/.test(path) ? 'public, max-age=86400' : 'no-cache' }); return res.end(ASSETS[path][0]); }
     if (path === '/health') return json(res, 200, { ok: true, storage: redisOn ? 'redis' : 'memory', whatsapp: wa.waOn(), voice: voiceOn, llm: llmOn, model: llmStats });
 
     if (path === '/api/info') return json(res, 200, RESTAURANTS.map((r) => ({ name: r.name, about: [...WHY[r.name], toEn(WHY[r.name][0])], hours: hoursText(r.name), open: isOpen(r.name, nowMin()) })));
+
+    if (path === '/api/tale') return json(res, 200, cardsView({ ids: ['MK073', 'MK085', 'MK244'] }, ['kz', 'en'].includes(url.searchParams.get('lang')) ? url.searchParams.get('lang') : 'ru').items); // блюда из сцен на главной, цены из базы
 
     if (path === '/api/menu') { // страница ресторана: адреса, часы и всё меню по разделам, цены из базы
       const r = RESTAURANTS.find((x) => x.name === url.searchParams.get('r')); if (!r) return json(res, 404, { error: 'not found' });

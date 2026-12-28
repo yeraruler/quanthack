@@ -26,3 +26,11 @@ test('анимация героя: файл целый, все кадры на �
   for (const n of ['l', 's']) { const b = load(n), k = b.readUInt32LE(0); assert.equal(k, 112); let at = 4 + k * 4; for (let i = 0; i < k; i++) { assert.equal(b.toString('latin1', at, at + 4) + b.toString('latin1', at + 8, at + 12), 'RIFFWEBP'); at += b.readUInt32LE(4 + i * 4); } assert.equal(at, b.length); size[n] = at; }
   assert.ok(size.s < 2e6 && size.l < 3.5e6); assert.ok(has('/assets/hero.webp'));
 });
+
+test('сцены на главной: все части на месте, блюда и цены из базы, тексты на трёх языках', async () => {
+  const js = readFileSync(new URL('../public/assets/story.js', import.meta.url), 'utf8'), { BY_ID } = await import('../src/menu.js');
+  const parts = [...js.matchAll(/\['([a-z]+[0-9A-H]?s?)', [\d.]+, [\d.]+, [\d.]+, [\d.]+\]/g)].map((m) => m[1]); assert.equal(parts.length, 19);
+  for (const n of [...parts, 'cs', 'plate-dark', 'plate-light']) assert.ok(has(`/assets/scene/${n}.webp`), n);
+  const ids = [...js.matchAll(/id: '(MK\d+)'/g)].map((m) => m[1]); assert.deepEqual(ids, ['MK073', 'MK085', 'MK244']); for (const id of ids) assert.ok(BY_ID[id].price > 0);
+  assert.match(BY_ID.MK073.desc || BY_ID.MK073.description || '', /восемь кусочков/); assert.equal(js.match(/763/g).length, 3); assert.doesNotMatch(js, /[1-9] ?\d{3} ₸(?<!7 000 ₸|15 000 ₸)/);
+});

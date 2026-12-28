@@ -297,19 +297,24 @@ const CHIPS = [
 ];
 // главная: поле ввода стоит в баннере, а когда начинается переписка, возвращается под чат
 const home = () => document.body.classList.contains('home');
-function leave() { if (!home()) return; $('dock').append($('f')); if ($('rec')) $('f').after($('rec')); document.body.classList.remove('home'); $('hello')?.remove(); }
+let tale = null; const tales = {}; // сцены при прокрутке (story.js) и блюда для них
+function leave() { if (!home()) return; tale?.stop(); tale = null; $('dock').append($('f')); if ($('rec')) $('f').after($('rec')); document.body.classList.remove('home'); $('hello')?.remove(); }
 function hello() {
   const f = $('f'), typing = document.activeElement === $('t'), first = !home();
+  const at = first ? 0 : log.scrollTop; tale?.stop(); tale = null;
   S = { id: mk(), h: [], q: [], cart: null, lang: S.lang }; document.body.classList.add('home'); labels(); cart(null); save(); const l = L();
   const slot = el('div', 'slot'), lane = el('div', 'lane', ...rests.map((r) => button('rest', () => openPlace(r), el('span', 'block relative', pic(REST[r.name], 300), el('span', 'hours' + (r.open ? '' : ' shut'), icon('clock', 'i w-4! h-4!'), r.open ? r.hours : t('closed'))), el('span', 'block p-4', el('b', 'block text-lg leading-tight', r.name), el('span', 'block text-[15px] mt-1 text-mut line-clamp-2', r.about[l])))));
   const view = el('div', 'emb', lane), prev = button('arrow', () => e.scrollPrev(), icon('chevron-left')), next = button('arrow', () => e.scrollNext(), icon('chevron-right')); prev.setAttribute('aria-label', t('back')); next.setAttribute('aria-label', t('next'));
   const hero = el('div', 'banner', el('div', 'say', el('h2', 'text-balance', t('title')), el('p', 'text-pretty', t('intro')), slot, el('div', 'asks', ...CHIPS.map(([i, ...n]) => button('ask', () => send(n[l]), icon(i, 'i w-4.5! h-4.5!'), n[l].replace(/(\d) (?=\d{3}|₸)/g, '$1\u00a0'))))), $('intro').open ? null : guide);
-  const h = el('section', 'w-full', hero,
+  const h = el('section', 'w-full', hero, el('div', 'tale'),
     el('h3', 'part', t('cats')), el('div', 'cats', ...CRAVE.map(([p, ...n]) => button('crave group', () => send(want(n[l])), el('span', 'block overflow-hidden rounded-3xl mb-2', pic(p, 170, 'w-full aspect-square group-hover:scale-105 transition-transform duration-300')), n[l]))),
     rests.length > 0 && el('div', 'flex items-center gap-3', el('h3', 'part', t('rests')), el('span', 'text-mut mt-6', t('openOf').replace('#', rests.filter((r) => r.open).length)), el('div', 'flex gap-2 ml-auto mt-6 max-sm:hidden', prev, next)), rests.length > 0 && view,
-    el('p', 'text-[14px] text-mut mt-6', t('proto')));
-  h.id = 'hello'; log.replaceChildren(h); slot.append(f); if ($('rec')) f.after($('rec')); if (typing) $('t').focus({ preventScroll: true }); if (first) log.scrollTop = 0;
+    el('div', 'tail'), el('p', 'text-[14px] text-mut mt-6', t('proto')));
+  h.id = 'hello'; log.replaceChildren(h); slot.append(f); if ($('rec')) f.after($('rec')); if (typing) $('t').focus({ preventScroll: true }); log.scrollTop = at;
   if (!rests.length) return;
+  const build = () => { if (!h.isConnected) return; tale = story(l, tales[l] || []); h.querySelector('.tale').replaceChildren(tale.top); h.querySelector('.tail').replaceChildren(tale.end); if (at) log.scrollTop = at; };
+  if (tales[l]) build(); else fetch('/api/tale?lang=' + ['ru', 'kz', 'en'][l]).then((r) => r.json()).then((d) => { tales[l] = d; }).catch(() => {}).finally(build);
+  if (!calm.matches) for (const row of h.querySelectorAll('.cats, .emb .lane')) { const kids = [...row.children].slice(0, 8); kids.forEach((k) => { k.style.opacity = 0; }); lib.inView(row, () => { lib.animate(kids, { opacity: [0, 1], transform: ['translateY(40px)', 'none'] }, { duration: 0.6, delay: lib.stagger(0.06), ease: 'easeOut' }); }, { root: log, amount: 0.15 }); }
   const e = lib.Embla(view, { align: 'start', dragFree: true, containScroll: 'trimSnaps' }), sync = () => { prev.disabled = !e.canScrollPrev(); next.disabled = !e.canScrollNext(); }; e.on('select', sync).on('reInit', sync).on('scroll', sync); sync();
 }
 $('new').onclick = () => { if (!busy && !rec) hello(); };
