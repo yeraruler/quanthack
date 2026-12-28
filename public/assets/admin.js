@@ -78,7 +78,7 @@ function drawTalk() {
 }
 function chats() {
   const s = el('input', 'w-full rounded-full border border-line bg-white pl-11 pr-4 min-h-11 placeholder:text-mut'); s.type = 'search'; s.placeholder = 'Гость, текст или номер заказа'; s.setAttribute('aria-label', 'Поиск по чатам'); s.value = find; s.oninput = () => { find = s.value.trim().toLowerCase(); drawList(); };
-  ui.chips = el('div', 'flex flex-wrap gap-1.5'); ui.list = el('div', 'scroll flex-1 grid content-start gap-1 -mx-2'); ui.talk = el('div', 'flex-1 min-w-0 min-h-0 flex flex-col bg-page');
+  ui.chips = el('div', 'flex flex-wrap gap-1.5'); ui.list = el('div', 'scroll overflow-x-hidden! flex-1 grid grid-cols-[minmax(0,1fr)] content-start gap-1 -mx-2'); ui.talk = el('div', 'flex-1 min-w-0 min-h-0 flex flex-col bg-page');
   ui.left = el('div', 'w-full md:w-[360px] flex-none min-h-0 flex flex-col gap-3 bg-white p-4 md:border-r border-line', el('h2', 'text-2xl font-bold', 'История чатов'), el('div', 'relative', icon('search', 'i absolute left-4 top-3 text-mut'), s), pickCafe(cafe, 'Все кафе', (v) => { cafe = v; drawList(); }), ui.chips, ui.list);
   return (ui.chats = el('div', 'flex-1 min-h-0 flex', ui.left, ui.talk));
 }
