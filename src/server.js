@@ -5,7 +5,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { newSession, handle } from './dialog.js';
 import { Store, hide } from './store.js';
 import { cardsView } from './cards.js';
-import { BY_ID, RESTAURANTS, title } from './menu.js';
+import { BY_ID, MENU, RESTAURANTS, title } from './menu.js';
 import { nameEn } from './en.js';
 import { toEn } from './en-text.js';
 import { groups, freeFrom, WHY } from './recommend.js';
@@ -23,6 +23,7 @@ const PAGES = { '/': page('index.html'), '/admin': page('admin.html') };
 const TYPES = { css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml', woff2: 'font/woff2', txt: 'text/plain; charset=utf-8', png: 'image/png', webmanifest: 'application/manifest+json' };
 const ASSETS = Object.fromEntries(readdirSync(new URL('../public/assets', import.meta.url)).map((f) => ['/assets/' + f, [page('assets/' + f), TYPES[f.split('.').pop()] || 'application/octet-stream']]));
 
+const KIND_ORDER = ['combo', 'company', 'main', 'breakfast', 'soup', 'salad', 'snack', 'side', 'kids', 'pastry', 'dessert', 'bread', 'sauce', 'drink'];
 const hits = new Map(); // защита от потока сообщений, счёт за минуту
 setInterval(() => hits.clear(), 60e3).unref();
 
@@ -87,17 +88,24 @@ export const server = createServer(async (req, res) => {
   res.setHeader('x-content-type-options', 'nosniff'); res.setHeader('referrer-policy', 'no-referrer');
   try {
     if (req.method === 'GET' && PAGES[path]) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'" }); return res.end(PAGES[path]); }
-    if (req.method === 'GET' && ASSETS[path]) { res.writeHead(200, { 'content-type': ASSETS[path][1], 'cache-control': path.endsWith('.woff2') ? 'public, max-age=604800' : 'no-cache' }); return res.end(ASSETS[path][0]); }
+    if (req.method === 'GET' && ASSETS[path]) { res.writeHead(200, { 'content-type': ASSETS[path][1], 'cache-control': /\.woff2$|\/food-/.test(path) ? 'public, max-age=604800' : 'no-cache' }); return res.end(ASSETS[path][0]); }
     if (path === '/health') return json(res, 200, { ok: true, storage: redisOn ? 'redis' : 'memory', whatsapp: wa.waOn(), voice: voiceOn, llm: llmOn, model: llmStats });
 
     if (path === '/api/info') return json(res, 200, RESTAURANTS.map((r) => ({ name: r.name, about: [...WHY[r.name], toEn(WHY[r.name][0])], hours: hoursText(r.name), open: isOpen(r.name, nowMin()) })));
+
+    if (path === '/api/menu') { // страница ресторана: адреса, часы и всё меню по разделам, цены из базы
+      const r = RESTAURANTS.find((x) => x.name === url.searchParams.get('r')); if (!r) return json(res, 404, { error: 'not found' });
+      const lang = ['kz', 'en'].includes(url.searchParams.get('lang')) ? url.searchParams.get('lang') : 'ru', by = {};
+      for (const m of MENU) if (m.restaurant === r.name) (by[m.kind] ??= []).push(m.id);
+      return json(res, 200, { name: r.name, branches: r.branches, groups: KIND_ORDER.filter((k) => by[k]).map((kind) => ({ kind, items: cardsView({ ids: by[kind] }, lang).items })) });
+    }
 
     if (path === '/api/chat' && req.method === 'POST') {
       const b = JSON.parse(await read(req, 8192));
       if (!/^[a-z0-9-]{8,64}$/i.test(b.id || '') || typeof b.text !== 'string' || !b.text.trim()) return json(res, 400, { error: 'bad request' });
       if (limited('c' + b.id, 60) || limited('i' + ip(req), 300)) return json(res, 429, { text: 'Слишком много сообщений подряд, подождите минуту.', buttons: [] });
       let act; // нажатие на карточку или количество: принимаем только блюдо из базы
-      if (b.act != null) { const { id, qty } = b.act; if (!Object.hasOwn(BY_ID, String(id)) || (qty != null && !(Number.isInteger(qty) && qty >= 0 && qty <= 50))) return json(res, 400, { error: 'bad act' }); act = { id, ...(qty != null && { qty }) }; }
+      if (b.act != null) { const { id, qty, add } = b.act; if (!Object.hasOwn(BY_ID, String(id)) || (qty != null && !(Number.isInteger(qty) && qty >= 0 && qty <= 50))) return json(res, 400, { error: 'bad act' }); act = { id, ...(qty != null && { qty }), ...(add === true && { add }) }; }
       return json(res, 200, await reply('web:' + b.id, 'web', act ? `${title(BY_ID[act.id])}${act.qty != null ? ` × ${act.qty}` : ''}` : b.text, act));
     }
     if (path === '/api/voice' && req.method === 'POST') { // голосовое из веб-чата: распознаём и отвечаем как на обычный текст

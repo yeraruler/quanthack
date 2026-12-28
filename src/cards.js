@@ -10,7 +10,7 @@ const ICONS = [
   ['steaming-bowl', /рамен|лагман|кеспе|вок|лапша|удон/, 'butter'], ['pot-of-food', /суп|борщ|шурпа|сорпа|том ям|солянк/, 'butter'], ['cooked-rice', /плов|рис/, 'butter'], ['dumpling', /манты|пельмен|хинкал|гедза|гёдза|димсам/, 'butter'], ['french-fries', /фри|картоф/, 'butter'],
   ['poultry-leg', /кури|цыпл|крыл|наггетс|стрипс|чикен/, 'apricot'], ['cut-of-meat', /шашлык|кебаб|стейк|мяс|говя|баран|ягн|куырдак|бешбармак|люля|казы/, 'rose'],
 ];
-const KINDS = { drink: ['cup-with-straw', 'sky'], dessert: ['shortcake', 'rose'], pastry: ['croissant', 'butter'], salad: ['green-salad', 'mint'], soup: ['pot-of-food', 'butter'], breakfast: ['cooking', 'butter'], bread: ['bread', 'butter'], kids: ['french-fries', 'mint'], combo: ['takeout-box', 'apricot'], company: ['fork-and-knife-with-plate', 'mint'] };
+const KINDS = { drink: ['cup-with-straw', 'sky'], dessert: ['shortcake', 'rose'], pastry: ['croissant', 'butter'], salad: ['green-salad', 'mint'], soup: ['pot-of-food', 'butter'], breakfast: ['cooking', 'butter'], bread: ['bread', 'butter'], kids: ['french-fries', 'mint'], combo: ['fork-and-knife-with-plate', 'apricot'], company: ['fork-and-knife-with-plate', 'mint'] };
 export function look(m) {
   if (m.kind === 'drink') return /чай/.test(m.nameN) && !/айс|холодн|\bice\b/.test(m.nameN) ? ['teapot', 'butter'] : /коф|латте|капуч|раф|эспрес|американо|флэт|какао/.test(m.nameN) && !/айс|холодн|\bice\b/.test(m.nameN) ? ['hot-beverage', 'butter'] : KINDS.drink;
   if (/ролл|суши/i.test(m.category)) return ['sushi', 'sky'];

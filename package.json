@@ -14,7 +14,7 @@
     "ui": "node scripts/ui.mjs"
   },
   "devDependencies": {
-    "@fontsource-variable/onest": "^6.0.1",
+    "@fontsource-variable/geologica": "^6.0.1",
     "@iconify-json/fluent-emoji": "^1.2.7",
     "@tailwindcss/cli": "^4.3.5",
     "canvas-confetti": "^1.9.4",

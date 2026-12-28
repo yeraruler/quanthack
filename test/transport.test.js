@@ -11,6 +11,19 @@ await new Promise((r) => server.listen(0, r)); const base = `http://localhost:${
 test.after(() => server.close());
 const hook = (b, sig) => { const raw = JSON.stringify(b); return real(base + '/webhook', { method: 'POST', body: raw, headers: { 'x-hub-signature-256': sig ?? 'sha256=' + createHmac('sha256', 's').update(raw).digest('hex') } }); };
 const msg = (id, text) => ({ entry: [{ changes: [{ value: { messages: [{ id, from: '70000000000', type: 'text', text: { body: text } }] } }] }] });
+test('страница ресторана: все 763 позиции с ценами базы, чужого ресторана нет', async () => {
+  const { MENU, BY_ID, RESTAURANTS } = await import('../src/menu.js'); let n = 0;
+  for (const lang of ['ru', 'kz', 'en']) for (const r of RESTAURANTS) {
+    const m = await (await real(`${base}/api/menu?r=${encodeURIComponent(r.name)}&lang=${lang}`)).json(); assert.ok(m.branches[0].address);
+    for (const x of m.groups.flatMap((g) => g.items)) { n++; assert.equal(x.price, BY_ID[x.id].price); assert.equal(BY_ID[x.id].restaurant, r.name); }
+  }
+  assert.equal(n, MENU.length * 3); assert.equal((await real(base + '/api/menu?r=Тамерлан')).status, 404);
+});
+test('блюда со страницы ресторана добавляются, а не заменяют друг друга', async () => {
+  const say = async (b) => (await real(base + '/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: 'wplacetest01', ...b }) })).json();
+  const first = await say({ text: 'хочу донер' }), have = first.cart.groups[0].items[0].id, other = first.cards.items.find((x) => x.id !== have);
+  const j = await say({ text: 'x', act: { id: other.id, add: true } }); assert.deepEqual(j.cart.groups.flatMap((g) => g.items.map((i) => i.id)).sort(), [have, other.id].sort());
+});
 test('webhook: проверка токена и подписи', async () => {
   assert.equal(await (await real(base + '/webhook?hub.mode=subscribe&hub.verify_token=v&hub.challenge=42')).text(), '42');
   assert.equal((await real(base + '/webhook?hub.mode=subscribe&hub.verify_token=x&hub.challenge=42')).status, 403);

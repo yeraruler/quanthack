@@ -27,10 +27,11 @@ function picked(m, qty) {
   return Object.assign(p, { want: true, picked: true, unknown: null, odd: [], dishes: [{ items: [m], pool: [m], missing: [], inRest: true, rest: m.restaurant, fam: null, strong: true, text: title(m), qty: qty || null }] });
 }
 
-// act: { id, qty? } — нажатие в веб-чате или WhatsApp. Без qty это выбор карточки, с qty новое количество в заказе
+// act: { id, qty?, add? } — нажатие в веб-чате или WhatsApp. Без qty это выбор карточки, с qty новое количество в заказе,
+// add: добавить из меню ресторана, ничего не заменяя
 export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act } = {}) {
   let swap = null;
-  if (act && act.qty == null && s.step !== 'placed') { // вариант из окна заменяет предыдущий, количество сохраняется
+  if (act && act.qty == null && !act.add && s.step !== 'placed') { // вариант из окна заменяет предыдущий, количество сохраняется
     const old = s.choice?.includes(act.id) && allowed(BY_ID[act.id], s.prefs) && s.cart.find((x) => s.choice.includes(x.id));
     if (old && old.id !== act.id) { swap = old.qty; s.cart = s.cart.filter((x) => x !== old); }
   }
