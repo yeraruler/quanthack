@@ -27,9 +27,24 @@ function picked(m, qty) {
   return Object.assign(p, { want: true, picked: true, unknown: null, odd: [], dishes: [{ items: [m], pool: [m], missing: [], inRest: true, rest: m.restaurant, fam: null, strong: true, text: title(m), qty: qty || null }] });
 }
 
+// ---------- меню с фото, открытое из WhatsApp ----------
+// Гость меняет корзину на странице, бот молчит. Кнопка «Готово» возвращает в чат с одной из этих фраз, и разговор идёт дальше
+export const MENU_DONE = { ru: 'Готово, блюда выбраны', kz: 'Дайын, тағамдар таңдалды', en: 'Done, dishes chosen' };
+const DONE = new Set(['готово', 'дайын', 'done', ...Object.values(MENU_DONE).map((x) => x.toLowerCase())]);
+export const isMenuDone = (t) => DONE.has(String(t).trim().toLowerCase().replace(/[.!]+$/, ''));
+export function setFromMenu(s, id, qty) {
+  if (s.step === 'placed') { if (!qty) return; Object.assign(s, newSession(s.id, s.channel, s.home), { lang: s.lang, mask: s.mask }); } // прошлый заказ уже у оператора: начинаем новый
+  const x = s.cart.find((c) => c.id === id); qty = Math.min(qty, MAXQ);
+  if (x) x.qty = qty; else if (qty && s.cart.length < 40) s.cart.push({ id, qty });
+  s.cart = s.cart.filter((c) => c.qty); s.auto = false; s.choice = null; s.pending = null;
+  if (!s.cart.length) { s.step = 'idle'; s.await = []; return; }
+  if (!['checkout', 'confirm'].includes(s.step)) s.step = 'offer';
+  s.pending = { k: 'accept' }; // после «да» в чате бот продолжит оформление
+}
+
 // act: { id, qty?, add? } — нажатие в веб-чате или WhatsApp. Без qty это выбор карточки, с qty новое количество в заказе,
 // add: добавить из меню ресторана, ничего не заменяя
-export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act } = {}) {
+export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, menu } = {}) {
   let swap = null;
   if (act && act.qty == null && !act.add && s.step !== 'placed') { // вариант из окна заменяет предыдущий, количество сохраняется
     const old = s.choice?.includes(act.id) && allowed(BY_ID[act.id], s.prefs) && s.cart.find((x) => s.choice.includes(x.id));
@@ -332,6 +347,13 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act }
   }
   if (s.step === 'placed' && act?.qty == null && (hasOrder || p.quick)) { const l = s.lang; Object.assign(s, newSession(s.id, s.channel, s.home), { lang: l, mask: s.mask }); return handle(s, text, { now, store, parsed: p }); }
 
+  if (menu && s.step !== 'placed') { // вернулся из меню с фото: показываем заказ и сразу идём дальше, напиток предложит proceed()
+    if (!s.cart.length) { say('В меню пока ничего не выбрано. Откройте его ещё раз или напишите, чего хочется.', 'Мәзірден әзірге ештеңе таңдалмады. Қайта ашыңыз немесе не қалайтыныңызды жазыңыз.'); return finish(); }
+    s.pending = null; s.await = [];
+    if (d.t && !orderRests().every((r) => fits(r, d.type || 'delivery', d.t, now, d.branch))) { d.req = { asap: true }; d.t = null; }
+    if (s.upsold && !missing().length) return proceed();
+    p.yes = true; return showCart();
+  }
   if (act?.qty != null) { // «плюс» и «минус» в корзине
     const x = s.step === 'placed' ? null : s.cart.find((c) => c.id === act.id);
     if (!x) { say(s.step === 'placed' ? 'Заказ уже у оператора. Если нужно изменить, напишите «оператор».' : 'Этого блюда в заказе уже нет.', s.step === 'placed' ? 'Тапсырыс операторда. Өзгерту керек болса, «оператор» деп жазыңыз.' : 'Бұл тағам тапсырыста жоқ.'); if (s.cart.length && s.step !== 'placed') reprompt(); return finish(); }

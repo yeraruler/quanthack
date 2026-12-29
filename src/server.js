@@ -1,7 +1,8 @@
 // Один сервер: веб-чат, webhook WhatsApp и панель ресторана. Сторонних пакетов для запуска не нужно, нужен Node 22.9+.
 import { createServer } from 'node:http';
 import { readFileSync, readdirSync } from 'node:fs';
-import { newSession, handle } from './dialog.js';
+import { randomBytes } from 'node:crypto';
+import { newSession, handle, setFromMenu, isMenuDone, MENU_DONE } from './dialog.js';
 import { Store, hide } from './store.js';
 import { cardsView, hasPhoto } from './cards.js';
 import { BY_ID, MENU, RESTAURANTS, title } from './menu.js';
@@ -18,7 +19,7 @@ import { signIn, signOut, signedIn, sameSite, LOGIN, PASSWORD } from './auth.js'
 
 const PORT = Number(process.env.PORT || 3000);
 const page = (f) => readFileSync(new URL(`../public/${f}`, import.meta.url));
-const PAGES = { '/': page('index.html'), '/login': page('login.html') };
+const PAGES = { '/': page('index.html'), '/login': page('login.html') }, WA_MENU = page('menu.html');
 const PANEL = { '/panel': [page('../panel/index.html'), 'text/html; charset=utf-8'], '/panel/app.js': [page('../panel/app.js'), 'text/javascript; charset=utf-8'] }; // только после входа, в открытой папке этих файлов нет
 const SAFE = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url))).headers[0].headers.map((h) => [h.key.toLowerCase(), h.value]); // защитные заголовки одни и те же здесь и на Vercel
 const TYPES = { css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml', woff2: 'font/woff2', txt: 'text/plain; charset=utf-8', png: 'image/png', webp: 'image/webp', webmanifest: 'application/manifest+json' };
@@ -55,8 +56,9 @@ export const reply = (id, channel, text, act, voice, lang) => lock('s:' + id, as
   let s = await db.session(id); const fresh = !s;
   if (fresh) { s = newSession(id, channel, channel === 'whatsapp' ? wa.cafeOf(id.split(':')[1]) : null); s.mask = Store.mask(id); if (['kz', 'en'].includes(lang)) s.lang = lang; } // язык, выбранный на входе; дальше решает язык фразы
   s.last = Date.now();
-  let parsed = null, off = false;
-  if (!act) {
+  let parsed = null, off = false; const menu = !act && isMenuDone(text) && s.step !== 'placed' && (s.cart.length > 0 || Boolean(s.mt));
+  if (menu) parsed = parse('', { await: [] });
+  else if (!act) {
     parsed = parse(text, { await: s.await });
     // Модель зовём, только если разбор чего-то не понял. Адрес ей не отправляем.
     const probe = llmOn && !s.await.includes('address') && !parsed.address && !parsed.injection && !parsed.phone && !parsed.card && !parsed.fromRest && !parsed.absent && !parsed.dishes.some((x) => x.missing?.length || x.inRest === false) && !(parsed.showAll && s.more?.length) && !(parsed.greet && text.trim().split(/\s+/).length <= 3);
@@ -66,19 +68,25 @@ export const reply = (id, channel, text, act, voice, lang) => lock('s:' + id, as
       else if (m) parsed = mergeParsed(parsed, parse(m.text, { await: s.await }));
     }
   }
+  if (channel === 'whatsapp') s.mt ??= randomBytes(16).toString('base64url'); // секретный ключ ссылки на меню: по нему видна только корзина, номера телефона в ссылке нет
   const r = await db.change(s.mask, (store) => {
     if (fresh) store.stat('dialogs');
     const before = { askedAddress: s.await.includes('address'), request: store.data.requests[0] };
-    const x = act ? handle(s, text, { store, act }) : handle(s, text, { store, parsed, offtopic: off });
+    const x = act ? handle(s, text, { store, act }) : handle(s, text, { store, parsed, offtopic: off, menu });
     record(store, s, before, text, parsed, x, act, voice); return x;
   }, s);
-  return { text: r.text, buttons: r.buttons, cards: cardsView(r.cards, s.lang), cart: channel === 'web' ? cartView(s) : undefined, order: r.order ? r.order.no : undefined };
+  // ссылка нужна, пока гость выбирает; на адресе, оплате и подтверждении она мешает
+  const pick = s.mt && (['idle', 'ask', 'offer'].includes(s.step) || s.pending?.k === 'upsell' || /меню|м[әа]з[іи]р|menu/i.test(text));
+  if (pick) await db.put('wm:' + s.mt, id, 86400);
+  return { menu: pick ? s.mt : undefined, lang: s.lang, text: r.text, buttons: r.buttons, cards: cardsView(r.cards, s.lang), cart: channel === 'web' ? cartView(s) : undefined, order: r.order ? r.order.no : undefined };
 });
 
 const toGuest = (id, r) => { const [, number, to] = id.split(':'); return wa.send(number, to, r).catch((e) => { console.error('WhatsApp', e.name); return false; }); }; // id: wa:<номер бота>:<номер гостя>
 const tell = (id, text) => (id.startsWith('wa:') ? toGuest(id, { text }) : db.push(id, text).then(() => true)); // сообщение гостю не в ответ
 const read = (req, max = 65536) => new Promise((ok, no) => { const a = []; let n = 0; req.on('data', (c) => { n += c.length; if (n > max) { no(Object.assign(new Error('too big'), { code: 413 })); req.destroy(); } else a.push(c); }); req.on('end', () => ok(Buffer.concat(a))); req.on('error', no); });
 const json = (res, code, o) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
+const MENU_LINK = { ru: 'Меню с фото', kz: 'Фото мәзір', en: 'Menu with photos' };
+const withMenu = (r, host) => { const l = `\n\n📋 ${MENU_LINK[r.lang] || MENU_LINK.ru}: ${/^(localhost|127\.)/.test(host) ? 'http' : 'https'}://${host}/m/${r.menu}`; if (r.menu && r.text.length + l.length <= 1024) r.text += l; }; // 1024: предел сообщения с кнопками
 const limited = (key, max) => { const n = (hits.get(key) || 0) + 1; hits.set(key, n); return n > max; };
 const body = async (req, max) => { const b = JSON.parse(await read(req, max)); if (!b || typeof b !== 'object') throw new SyntaxError('body'); return b; };
 const ip = (req) => String(req.headers['x-forwarded-for'] || req.socket.remoteAddress).split(',').pop().trim();
@@ -117,6 +125,22 @@ export const server = createServer(async (req, res) => {
       return json(res, 200, { name: r.name, branches: r.branches, groups: KIND_ORDER.filter((k) => by[k]).map((kind) => ({ kind, items: cardsView({ ids: by[kind] }, lang).items })) });
     }
 
+    if (req.method === 'GET' && /^\/m\/[\w-]{22}$/.test(path)) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' }); return res.end(WA_MENU); }
+    if (path === '/api/wa-menu') { // корзина гостя WhatsApp на странице меню: доступ только по ключу из его же чата
+      if (limited('mi' + ip(req), 300)) return json(res, 429, { error: 'limit' });
+      const post = req.method === 'POST'; if (post && !sameSite(req)) return json(res, 403, { error: 'origin' });
+      const b = post ? await body(req, 1024) : { t: url.searchParams.get('t') };
+      if (!/^[\w-]{22}$/.test(b.t || '')) return json(res, 400, { error: 'bad request' });
+      if (post && (!Object.hasOwn(BY_ID, String(b.id)) || !Number.isInteger(b.qty) || b.qty < 0 || b.qty > 50)) return json(res, 400, { error: 'bad act' });
+      const id = await db.get('wm:' + b.t); if (!id) return json(res, 404, { error: 'expired' });
+      await wa.sync();
+      return lock('s:' + id, async () => {
+        const s = await db.session(id); if (!s || s.mt !== b.t) return json(res, 404, { error: 'expired' });
+        if (post) { setFromMenu(s, b.id, b.qty); s.last = Date.now(); await db.change(s.mask, () => {}, s); }
+        const c = cartView(s); return json(res, 200, { lang: s.lang, placed: s.step === 'placed', groups: s.step === 'placed' ? [] : c.groups, phone: wa.phoneOf(id.split(':')[1]), done: MENU_DONE[s.lang] || MENU_DONE.ru });
+      });
+    }
+
     if (path === '/api/chat' && req.method === 'POST') {
       const b = await body(req, 8192);
       if (!/^[a-z0-9-]{8,64}$/i.test(b.id || '') || typeof b.text !== 'string' || !b.text.trim()) return json(res, 400, { error: 'bad request' });
@@ -147,7 +171,7 @@ export const server = createServer(async (req, res) => {
         let r, text = m.text, voice = false;
         if (!text && m.audio && m.number === 'd360') return wa.noVoice360(); // файл не получить, а ответ потратил бы сообщение из лимита
         if (!text && m.audio) { const a = await wa.media(m.number, m.audio).catch(() => null); text = a && await transcribe(a.data, a.type); voice = true; if (!/[\p{L}\d]/u.test(text || '')) text = null; }
-        if (text) { r = await reply(`wa:${m.number}:${m.from}`, 'whatsapp', text, m.pick && Object.hasOwn(BY_ID, m.pick) ? { id: m.pick } : undefined, voice); if (voice) r.text = `«${text}»\n\n${r.text}`; }
+        if (text) { r = await reply(`wa:${m.number}:${m.from}`, 'whatsapp', text, m.pick && Object.hasOwn(BY_ID, m.pick) ? { id: m.pick } : undefined, voice); withMenu(r, String(req.headers.host || '')); if (voice) r.text = `«${text}»\n\n${r.text}`; }
         else if (voice) r = { text: 'Не удалось разобрать голосовое. Напишите, пожалуйста, текстом.\nДауыстық хабарды түсіне алмадым, мәтінмен жазыңызшы.\nI could not make out the voice message, please type it.', buttons: [] };
         else r = { text: 'Понимаю текст и голосовые. Напишите, чего хочется, сколько вас и бюджет.\nМәтін мен дауыстық хабарды түсінемін.\nI understand text and voice messages.', buttons: [] };
         await toGuest(`wa:${m.number}:${m.from}`, r);

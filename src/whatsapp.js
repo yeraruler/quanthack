@@ -14,7 +14,7 @@ let saved = { verify: '', numbers: [] };
 if (FILE) try { saved = { ...saved, ...JSON.parse(readFileSync(FILE, 'utf8')) }; } catch { /* ещё ничего не подключали */ }
 const numbers = new Map(saved.numbers.map((n) => [n.id, { ...n, from: 'panel' }]));
 if (WA_TOKEN && WA_PHONE_ID) numbers.set(WA_PHONE_ID, { id: WA_PHONE_ID, token: WA_TOKEN, secret: WA_APP_SECRET, cafe: null, from: 'env' });
-if (D360_API_KEY) numbers.set('d360', { id: 'd360', token: D360_API_KEY, hook: D360_WEBHOOK_KEY, cafe: null, phone: 'песочница 360dialog', from: 'env' });
+if (D360_API_KEY) numbers.set('d360', { id: 'd360', token: D360_API_KEY, hook: D360_WEBHOOK_KEY, cafe: null, phone: '+55 11 4673-3492', name: 'песочница 360dialog', from: 'env' });
 export const verifyToken = WA_VERIFY_TOKEN || saved.verify || (process.env.ADMIN_KEY && 'mk-' + createHash('sha256').update('webhook:' + process.env.ADMIN_KEY).digest('hex').slice(0, 18)) || 'mk-' + randomBytes(9).toString('hex');
 const plain = () => [...numbers.values()].filter((n) => n.from === 'panel').map(({ id, token, secret, hook, cafe, phone, name }) => ({ id, token, secret, hook, cafe, phone, name }));
 async function save() {
@@ -34,6 +34,7 @@ export async function sync() {
 const mark = (n) => db.setWaState(n.id, { lastIn: n.lastIn, error: n.error, sent: n.sent, plain: n.plain }).catch(() => {});
 export const waOn = () => numbers.size > 0;
 export const cafeOf = (id) => numbers.get(id)?.cafe || null;
+export const phoneOf = (id) => String(numbers.get(id)?.phone || '').replace(/\D/g, ''); // куда вернуться из меню с фото
 export const list = () => [...numbers.values()].map((n) => ({ id: n.id, cafe: n.cafe, phone: n.phone || '', name: n.name || '', from: n.from, token: '…' + n.token.slice(-4), lastIn: n.lastIn || 0, error: n.error || '', ...(n.id === 'd360' && { sent: n.sent || 0, max: D360_MAX }) }));
 
 const WHY_FAIL = { 190: 'Токен неверный или истёк. Временный токен Meta живёт недолго: создайте новый и подключите номер ещё раз.', 100: 'Meta не нашла такой Phone number ID или у токена нет к нему доступа.', 10: 'У токена нет прав whatsapp_business_messaging.', 200: 'У токена нет прав whatsapp_business_messaging.', 131030: 'Номер гостя не добавлен в список получателей тестового номера (API Setup → To).', 131047: 'Прошло больше 24 часов с последнего сообщения гостя, WhatsApp не разрешает ответить.' };
