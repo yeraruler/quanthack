@@ -171,6 +171,10 @@ export const server = createServer(async (req, res) => {
         if (!(await db.once(m.id))) return;
         if (limited('w' + m.from, 60)) return;
         if (m.number === 'vonage' && /^\s*join \w+ \w+\s*$/i.test(m.text || '')) return; // код входа в песочницу: на него отвечает сама Vonage
+        if (m.number === 'vonage') { // бережём общий лимит песочницы: гостю до 40 ответов в сутки, последний ответ ведёт в веб-чат
+          const n = await db.count('vq:' + m.from, 86400), last = wa.vonageLeft() === 1; if (n > 41 && !last) return;
+          if (n > 40 || last) { const u = `https://${req.headers.host}`; await toGuest(`wa:vonage:${m.from}`, { text: `В тестовом WhatsApp закончился лимит сообщений. Тот же бот отвечает здесь без ограничений: ${u}\n\nWhatsApp лимиті бітті, бот осында жауап береді: ${u}\n\nThe WhatsApp test limit is over, the same bot answers here: ${u}`, buttons: [] }); return; }
+        }
         let r, text = m.text, voice = false;
         if (!text && m.audio && wa.SANDBOX.has(m.number)) return wa.noVoice(m.number); // файл не получить, а ответ потратил бы сообщение из лимита
         if (!text && m.audio) { const a = await wa.media(m.number, m.audio).catch(() => null); text = a && await transcribe(a.data, a.type); voice = true; if (!/[\p{L}\d]/u.test(text || '')) text = null; }

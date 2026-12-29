@@ -33,7 +33,7 @@ export async function sync() {
   for (const n of list) if (numbers.get(n.id)?.from !== 'env') numbers.set(n.id, { ...n, from: 'panel' });
   for (const n of numbers.values()) Object.assign(n, state[n.id]);
 }
-const mark = (n) => db.setWaState(n.id, { lastIn: n.lastIn, error: n.error, sent: n.sent, plain: n.plain }).catch(() => {});
+const mark = (n) => db.setWaState(n.id, { lastIn: n.lastIn, error: n.error, sent: n.sent, plain: n.plain, month: n.month }).catch(() => {});
 export const waOn = () => numbers.size > 0;
 export const cafeOf = (id) => numbers.get(id)?.cafe || null;
 export const phoneOf = (id) => String(numbers.get(id)?.phone || '').replace(/\D/g, ''); // куда вернуться из меню с фото
@@ -91,7 +91,9 @@ export async function connectVonage({ key, secret, phone, cafe }, origin) {
   const n = { id: 'vonage', token, hook: old?.hook || randomBytes(18).toString('hex'), cafe: cafe || null, phone: '+' + phone, name: 'песочница Vonage', from: 'panel', sent: again ? old.sent : 0, plain: false, lastIn: again ? old.lastIn : 0, error: '' };
   numbers.set('vonage', n); await save(); await mark(n);
 }
-export const vonageReady = () => { const n = numbers.get('vonage'); return Boolean(n) && (n.sent || 0) < VONAGE_MAX; };
+const month = () => new Date().toISOString().slice(0, 7);
+export const vonageLeft = () => { const n = numbers.get('vonage'); return n ? Math.max(0, VONAGE_MAX - (n.month && n.month !== month() ? 0 : n.sent || 0)) : 0; };
+export const vonageReady = () => vonageLeft() > 0;
 export async function disconnect(id) { if (numbers.get(id)?.from !== 'panel') return false; numbers.delete(id); await save(); return true; }
 
 const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y); };
@@ -180,9 +182,11 @@ async function send360(n, to, reply) {
   n.retry = false; await mark(n); return false;
 }
 async function sendVonage(n, to, reply) {
+  if (n.month !== month()) { if (n.month) n.sent = 0; n.month = month(); } // лимит месячный
   for (const plain of n.plain ? [true] : [false, true]) {
     const p = compact(to, reply, plain), text = p.type === 'text'; n.sent = (n.sent || 0) + 1;
-    const r = await fetch(VONAGE, { method: 'POST', signal: AbortSignal.timeout(10000), headers: { authorization: 'Basic ' + n.token, 'content-type': 'application/json' }, body: JSON.stringify({ from: phoneOf('vonage'), to, channel: 'whatsapp', ...(text ? { message_type: 'text', text: p.text.body } : { message_type: 'custom', custom: { type: 'interactive', interactive: p.interactive } }) }) });
+    const post = () => fetch(VONAGE, { method: 'POST', signal: AbortSignal.timeout(10000), headers: { authorization: 'Basic ' + n.token, 'content-type': 'application/json' }, body: JSON.stringify({ from: phoneOf('vonage'), to, channel: 'whatsapp', ...(text ? { message_type: 'text', text: p.text.body } : { message_type: 'custom', custom: { type: 'interactive', interactive: p.interactive } }) }) });
+    let r = await post(); for (let i = 1; r.status === 429 && i <= 3; i++) { await new Promise((ok) => setTimeout(ok, 1100 * i)); r = await post(); } // не больше одного сообщения в секунду: ждём и повторяем
     if (r.ok) { n.error = ''; await mark(n); return true; }
     n.error = { 401: 'Vonage не приняла ключ. Подключите песочницу заново.', 403: 'Этот телефон не добавлен в песочницу Vonage. Отправьте код со страницы Messages Sandbox.', 429: 'Vonage просит подождать: одно сообщение в секунду и не больше 100 в месяц.' }[r.status] || `Vonage вернула ошибку ${r.status}.`;
     console.error('Vonage', r.status); if ([401, 403, 429].includes(r.status) || r.status >= 500 || text) break; // иначе кнопки не приняты: повторяем простым текстом
