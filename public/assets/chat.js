@@ -72,8 +72,8 @@ async function zoom(p, name, host) {
   viewer.on('destroy', () => { viewer = null; }); viewer.init();
 }
 const REST = { "Taksim Fast Food": "tild3462-3265-4635-b863-653439343636/_.jpg", "Wok Point": "tild6361-6633-4536-b664-326130393963/23efce4eb6f5b08e5a61.png", "Friday": "tild6561-3632-4636-b639-363962623131/___2.png", "NAN Cakes&Bakes": "tild3161-6331-4262-b735-653461313565/0f2368e90142d3eb17ce.jpg", "AFSONA": "tild6630-6238-4634-a362-376633376136/4a681a2b190fdd64ac66.jpg", "Afsona Family": "tila3531-6333-4864-b063-346531373030/___-_2026-11-23T1448.png", "Sarqyt": "tild3066-6363-4438-a165-633236613138/aa3ea8e4-6360-4547-8.png", "Traveler's Coffee": "tild6266-3364-4931-b530-396161613632/1af808ca4e700beada97.png" };
-// логотипы ресторанов; у AFSONA логотипа пока нет, там фото её блюда
-const LOGO = { 'Taksim Fast Food': 'taksim', 'Wok Point': 'wok-point', Friday: 'friday', 'NAN Cakes&Bakes': 'nan', 'Afsona Family': 'afsona-family', Sarqyt: 'sarqyt', "Traveler's Coffee": 'travelers' };
+// логотипы ресторанов
+const LOGO = { 'Taksim Fast Food': 'taksim', 'Wok Point': 'wok-point', Friday: 'friday', 'NAN Cakes&Bakes': 'nan', AFSONA: 'afsona', 'Afsona Family': 'afsona-family', Sarqyt: 'sarqyt', "Traveler's Coffee": 'travelers' };
 function badge(name, size = 'w-12 h-12', w = 48) {
   if (!LOGO[name]) return pic(REST[name], w * 1.4, size + ' rounded-full');
   const i = el('img', 'logo flex-none rounded-full ' + size); i.src = `/assets/logo/${LOGO[name]}.webp`; i.alt = ''; i.width = i.height = w; i.decoding = 'async'; return i;
