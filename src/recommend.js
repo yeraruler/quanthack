@@ -92,7 +92,7 @@ function pickMains(pool, n, cap, q, target) {
     for (let i = 0; i < k; i++) {
       const rest = qty.slice(i + 1).reduce((a, b) => a + b, 0);
       const minP = Math.min(...list.filter((m) => !chosen.includes(m)).map((m) => m.price));
-      const ok = list.filter((m) => !chosen.includes(m) && m.price * qty[i] + minP * rest <= left);
+      const ok = list.filter((m) => !chosen.includes(m) && m.price * qty[i] + minP * rest <= left && !(cap === Infinity && chosen.length && m.price > chosen[0].price * 1.4)); // без бюджета не подсовываем самое дорогое
       if (!ok.length) break;
       const fresh = ok.slice(0, 8).find((m) => !chosen.some((c) => c.proteins[0] === m.proteins[0] || dish(c) === dish(m))) || ok.slice(0, 12).find((m) => !chosen.some((c) => dish(c) === dish(m)));
       const m = fresh || ok[0];
@@ -273,7 +273,7 @@ export function upsell(cart, q, type, zone, offered = []) {
 const FIRST = new Set([288, 302, 445, 545, 300, 447, 558, 306, 755, 75, 33, 24, 80, 90, 110, 9, 319, 310, 454, 297, 467, 741, 743, 710, 351, 340, 337, 34, 172, 49, 98, 382, 496, 44, 402, 510, 39, 100, 346, 58, 684, 442, 18, 26, 341, 658, 244, 705, 690, 36, 171, 273, 107].map((n) => byN(n).id));
 export function defaultItem(items, q, now, prefer) {
   const s = (m) => (FIRST.has(m.id) ? 2.5 : 0) + (STAR.has(m.id) ? 1 : 0) + (m.restaurant === prefer ? 5 : 0) + (m.restaurant === 'Sarqyt' && m.kind === 'main' && FIRST.has(m.id) ? 1.5 : 0) + (servable(m.restaurant, q, now) ? 4 : 0) + (allowed(m, q) ? 6 : 0) - (m.conflict ? 1 : 0) - (m.spicy && q.spicy !== true ? 1 : 0)
-    - (['combo', 'company'].includes(m.kind) ? 3 : 0) - (m.kind === 'kids' ? 2 : 0) - m.price / 20000 - (q.budget && m.price > q.budget ? 3 : 0);
+    - (['combo', 'company'].includes(m.kind) ? 3 : 0) - (m.kind === 'kids' ? 2 : 0) + (m.kind === 'kids' && m.restaurant === FAM ? 1.5 : 0) - m.price / 20000 - (q.budget && m.price > q.budget ? 3 : 0);
   return [...items].sort((a, b) => s(b) - s(a) || a.n - b.n)[0];
 }
 export { nearest, RESTAURANTS, STAR, FIRST };
