@@ -272,7 +272,7 @@ export function upsell(cart, q, type, zone, offered = []) {
 // Какую позицию взять, если гость назвал блюдо без уточнений
 const FIRST = new Set([288, 302, 445, 545, 300, 447, 558, 306, 755, 75, 33, 24, 80, 90, 110, 9, 319, 310, 454, 297, 467, 741, 743, 710, 351, 340, 337, 34, 172, 49, 98, 382, 496, 44, 402, 510, 39, 100, 346, 58, 684, 442, 18, 26, 341, 658, 244, 705, 690, 36, 171, 273, 107].map((n) => byN(n).id));
 export function defaultItem(items, q, now, prefer) {
-  const s = (m) => (FIRST.has(m.id) ? 2.5 : 0) + (STAR.has(m.id) ? 1 : 0) + (m.restaurant === prefer ? 5 : 0) + (servable(m.restaurant, q, now) ? 4 : 0) + (allowed(m, q) ? 6 : 0) - (m.conflict ? 1 : 0) - (m.spicy && q.spicy !== true ? 1 : 0)
+  const s = (m) => (FIRST.has(m.id) ? 2.5 : 0) + (STAR.has(m.id) ? 1 : 0) + (m.restaurant === prefer ? 5 : 0) + (m.restaurant === 'Sarqyt' && m.kind === 'main' && FIRST.has(m.id) ? 1.5 : 0) + (servable(m.restaurant, q, now) ? 4 : 0) + (allowed(m, q) ? 6 : 0) - (m.conflict ? 1 : 0) - (m.spicy && q.spicy !== true ? 1 : 0)
     - (['combo', 'company'].includes(m.kind) ? 3 : 0) - (m.kind === 'kids' ? 2 : 0) - m.price / 20000 - (q.budget && m.price > q.budget ? 3 : 0);
   return [...items].sort((a, b) => s(b) - s(a) || a.n - b.n)[0];
 }

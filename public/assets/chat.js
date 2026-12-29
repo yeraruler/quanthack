@@ -54,7 +54,7 @@ const money = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0') + '\u0
 const mk = () => 'w' + Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
 const down = () => { log.scrollTop = log.scrollHeight; };
 // длинный ответ показываем с начала, а не с конца
-const toAnswer = () => { const u = [...log.querySelectorAll('.m.u')].at(-1); if (u) log.scrollTop = Math.min(log.scrollHeight - log.clientHeight, u.offsetTop - log.offsetTop - 12); };
+const toAnswer = () => { const u = [...log.querySelectorAll('.m.u')].at(-1); const last = [...log.children].filter((x) => !x.classList.contains('q')).at(-1); if (last?.classList.contains('win')) { log.scrollTop = log.scrollHeight; return; } /* варианты блюд видны сразу, не под кнопками */ if (u) log.scrollTop = Math.min(log.scrollHeight - log.clientHeight, u.offsetTop - log.offsetTop - 12); };
 // фото на весь экран: увеличение щипком, колёсиком или двойным нажатием (PhotoSwipe)
 let viewer = null;
 async function zoom(p, name, host) {
@@ -224,7 +224,7 @@ async function send(text, act, audio) {
   text = text.trim(); if (!text || busy) return; busy = true; sheet(false); leave(); quick(); let wait; if (audio) { bubble(text, 'u'); wait = log.lastChild; } else add({ t: text, c: 'u' });
   const w = thinking(); log.append(w); down();
   try {
-    const r = audio ? await fetch('/api/voice?id=' + S.id, { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: audio }) : await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: S.id, text, act }) }); const j = await r.json(); w.remove(); wait?.remove();
+    const r = audio ? await fetch('/api/voice?id=' + S.id + '&lang=' + (S.lang || 'ru'), { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: audio }) : await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: S.id, lang: S.lang, text, act }) }); const j = await r.json(); w.remove(); wait?.remove();
     if (audio) { if (j.heard) add({ t: j.heard, c: 'u', v: 1 }); else { add({ t: t(r.status === 422 ? 'unheard' : 'voiceDown'), c: 'b' }); busy = false; return; } }
     if (j.cart) { if (S.lang !== j.cart.lang) { S.lang = j.cart.lang; labels(); } cart(j.cart); } add({ t: j.text || t('error'), c: j.order ? 'b ord' : 'b' }); if (j.cards) add({ cards: j.cards }); quick(j.buttons); toAnswer(); if (j.order) party();
   } catch { w.remove(); wait?.remove(); add({ t: t('offline'), c: 'b' }); if (!act && !audio) quick([text]); }

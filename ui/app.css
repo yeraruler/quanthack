@@ -151,7 +151,7 @@
   .track { height: 8px; border-radius: 4px; background: var(--color-tint); overflow: hidden; } .track i { display: block; height: 100%; background: var(--color-saf); border-radius: 4px; transition: width .45s ease; } .track.full i { background: var(--color-ok); }
   /* кнопки ответа всегда под рукой: если сообщение длинное, они держатся у нижнего края */
   #log > .q { position: sticky; bottom: -20px; z-index: 2; margin: 0 -4px -20px; padding: 10px 4px 14px; background: var(--color-page); }
-  @media (max-width: 767px), (max-height: 500px) { #log > .q { flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; flex-shrink: 0; } #log > .q > * { flex: none; } }
+  @media (max-width: 767px), (max-height: 500px) { #log > .q { margin-inline: -16px; padding-inline: 16px; flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; flex-shrink: 0; } #log > .q > * { flex: none; } }
   @media (max-width: 767px) { .tab.sect { position: relative; flex-direction: column; justify-content: center; gap: 3px; min-height: 52px; padding: 4px 0; font-size: 12.5px; letter-spacing: -.01em; } .tab.sect .badge { position: absolute; top: 2px; left: calc(50% + 6px); margin: 0; } }
   .step { @apply grid place-items-center rounded-xl bg-tint text-ink hover:bg-line transition-colors; width: 36px; height: 36px; } .step .i { width: 17px; height: 17px; } @media (pointer: coarse) { .step { width: 44px; height: 44px; } .step .i { width: 20px; height: 20px; } }
   .buy { position: sticky; bottom: 0; display: flex; align-items: center; gap: 16px; margin: 8px -20px -20px; padding: 12px 20px max(16px, env(safe-area-inset-bottom)); background: var(--color-card); border-top: 1px solid var(--color-line); }

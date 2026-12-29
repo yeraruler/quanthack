@@ -51,9 +51,9 @@ function record(store, s, before, text, parsed, r, act, voice) {
   if (store.data.requests[0] !== before.request) c.need = true;
 }
 
-export const reply = (id, channel, text, act, voice) => lock('s:' + id, async () => { // сообщения одного гостя обрабатываем строго по очереди
+export const reply = (id, channel, text, act, voice, lang) => lock('s:' + id, async () => { // сообщения одного гостя обрабатываем строго по очереди
   let s = await db.session(id); const fresh = !s;
-  if (fresh) { s = newSession(id, channel, channel === 'whatsapp' ? wa.cafeOf(id.split(':')[1]) : null); s.mask = Store.mask(id); }
+  if (fresh) { s = newSession(id, channel, channel === 'whatsapp' ? wa.cafeOf(id.split(':')[1]) : null); s.mask = Store.mask(id); if (['kz', 'en'].includes(lang)) s.lang = lang; } // язык, выбранный на входе; дальше решает язык фразы
   s.last = Date.now();
   let parsed = null, off = false;
   if (!act) {
@@ -123,7 +123,7 @@ export const server = createServer(async (req, res) => {
       if (limited('c' + b.id, 60) || limited('i' + ip(req), 300)) return json(res, 429, { text: 'Слишком много сообщений подряд, подождите минуту.', buttons: [] });
       let act; // нажатие на карточку или количество: принимаем только блюдо из базы
       if (b.act != null) { const { id, qty, add } = b.act; if (!Object.hasOwn(BY_ID, String(id)) || (qty != null && !(Number.isInteger(qty) && qty >= 0 && qty <= 50))) return json(res, 400, { error: 'bad act' }); act = { id, ...(qty != null && { qty }), ...(add === true && { add }) }; }
-      return json(res, 200, await reply('web:' + b.id, 'web', act ? `${title(BY_ID[act.id])}${act.qty != null ? ` × ${act.qty}` : ''}` : b.text, act));
+      return json(res, 200, await reply('web:' + b.id, 'web', act ? `${title(BY_ID[act.id])}${act.qty != null ? ` × ${act.qty}` : ''}` : b.text, act, false, b.lang));
     }
     if (path === '/api/voice' && req.method === 'POST') { // голосовое из веб-чата: распознаём и отвечаем как на обычный текст
       const id = url.searchParams.get('id') || '', type = String(req.headers['content-type'] || '');
@@ -131,7 +131,7 @@ export const server = createServer(async (req, res) => {
       if (limited('v' + id, 12) || limited('vi' + ip(req), 60)) return json(res, 429, { error: 'limit' });
       const heard = await transcribe(await read(req, 3e6), type);
       if (heard == null) return json(res, 503, { error: 'voice' }); if (!/[\p{L}\d]/u.test(heard)) return json(res, 422, { error: 'unheard' });
-      return json(res, 200, { heard, ...(await reply('web:' + id, 'web', heard, undefined, true)) });
+      return json(res, 200, { heard, ...(await reply('web:' + id, 'web', heard, undefined, true, url.searchParams.get('lang'))) });
     }
     if (path === '/api/events') { const id = url.searchParams.get('id') || ''; return json(res, 200, /^[a-z0-9-]{8,64}$/i.test(id) && !limited('e' + ip(req), 300) ? await db.drain('web:' + id) : []); }
 

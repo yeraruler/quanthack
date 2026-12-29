@@ -145,7 +145,7 @@ export function fromEn(raw, ctx = {}) {
   for (const [r, to] of RULES.slice(7)) t = t.replace(r, typeof to === 'string' ? to : (...a) => to(...a));
   t = t.replace(/[a-z]+/g, (w) => SI.get(w) || SI.get(w.replace(/s$/, '')) || w).replace(JUNKS, ' ');
   t = t.replace(/[\uE000-\uE0FF]/g, (c) => held[c.charCodeAt(0) - 0xE000]).replace(/\s+/g, ' ').replace(/ ([,.?!])/g, '$1').trim();
-  return { text: t || src, strong, weak: low.some((w) => !BRAND.test(w)), address: ad?.address, foreign: ad ? undefined : foreign };
+  return { text: t || src, strong, weak: low.some((w) => !BRAND.test(w)) || /^(?:burgers?|coffee)$/.test(low.join(' ')), address: ad?.address, foreign: ad ? undefined : foreign };
 }
 const WORDS = new Set((IN.map(([a]) => a).join(' ') + ' ' + JUNK + ' ' + Object.keys(num).join(' ')).replace(/\(\?[:!=<]+/g, '(').replace(/\\[a-z]/g, ' ').replace(/([a-z]+)\?/g, (m, a) => `${a} ${a.slice(0, -1)}`).replace(/([a-z]{2,})\(([a-z|]+)\)\??/g, (m, a, b) => `${a} ${b.split('|').map((x) => a + x).join(' ')}`).match(/[a-z]{2,}/g).concat(['i', 'a', ...PHRASES.flatMap(([a]) => a.split(' ')), ...SI.keys()]));
 for (const w of [...WORDS]) if (w.length > 3) WORDS.add(w + 's');
