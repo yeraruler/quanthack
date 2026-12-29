@@ -9,6 +9,7 @@ const num = async () => (await (await real(base + '/api/admin/data', { headers: 
 const say = async (m, from = '77000000000') => (await real(base + hook, { method: 'POST', body: JSON.stringify({ channel: 'whatsapp', message_uuid: 'u' + n++, to: '14157386102', from, timestamp: '2026-12-29T00:00:00Z', ...m }) })).status, text = (t) => ({ message_type: 'text', text: t });
 test('подключение: неверный ключ отклоняется, секрет в панель не попадает', async () => {
   assert.match((await connect({ key: 'abcd1234', secret: 'wrongwrong', phone: '14157386102' })).error, /не приняла/); assert.match((await connect({ key: 'abcd1234', secret: 'SecretSecret12', phone: '' })).error, /Номер песочницы/); assert.match((await connect({ key: '../x', secret: 'SecretSecret12', phone: '14157386102' })).error, /API key/); assert.match((await connect({ key: 'abcd1234', secret: 'SecretSecret12', phone: '14157386102' }, 'localhost:3000')).error, /https/);
+  assert.match((await connect({ key: 'abcd1234', secret: 'SecretSecret12', phone: '1415738610' })).error, /11 цифр/);
   assert.equal((await connect({ key: 'abcd1234', secret: 'SecretSecret12', phone: '+1 415 738 6102' })).code, 200); const x = await num(); hook = x.hook; assert.match(hook, /^\/webhook\?key=[a-f0-9]{36}$/); assert.equal(x.max, 100); assert.doesNotMatch(JSON.stringify(x), /SecretSecret12/); assert.ok(!JSON.stringify(x).includes(good.slice(6)));
   assert.equal((await real(base + '/webhook?key=x', { method: 'POST', body: '{}' })).status, 401);
 });

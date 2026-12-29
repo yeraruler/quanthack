@@ -163,7 +163,7 @@ export const server = createServer(async (req, res) => {
     if (path === '/webhook' && req.method === 'GET') { const c = wa.verify(url.searchParams); res.writeHead(c ? 200 : 403, { 'content-type': 'text/plain' }); return res.end(c || 'forbidden'); }
     if (path === '/webhook' && req.method === 'POST') {
       const raw = await read(req, 1e6);
-      const own = wa.signed(raw, req.headers, url.searchParams); if (!own.length) return json(res, 401, { error: 'signature' });
+      const own = wa.signed(raw, req.headers, url.searchParams); if (!own.length) { console.error('webhook отклонён: ключ в адресе не наш', raw.length); return json(res, 401, { error: 'signature' }); }
       const msgs = wa.incoming(JSON.parse(raw), own); // отвечаем Meta в конце: на Vercel сервер засыпает сразу после ответа
       await Promise.all(msgs.map(async (m) => {
         if (!(await db.once(m.id))) return;

@@ -122,7 +122,7 @@ function whatsapp() {
   // песочница Vonage: ключ, секрет и номер из кабинета
   const vf = {}, vin = (k, name, hint, type = 'text') => { const i = vf[k] = el('input', 'field w-full'); i.type = type; i.autocomplete = 'off'; i.spellcheck = false; i.name = 'vonage-' + k; return el('label', 'grid gap-1', el('span', 'font-semibold', name), el('span', 'text-[14px] text-mut', hint), i); };
   const vgo = el('button', 'btn-main', 'Подключить'), vmsg = el('p', 'font-semibold'); vmsg.hidden = true; vmsg.setAttribute('role', 'status');
-  const vform = el('form', 'grid gap-3', vin('key', 'API key', 'Главная страница кабинета Vonage'), vin('secret', 'API secret', 'Там же, рядом с ключом', 'password'), vin('phone', 'Номер песочницы', 'Страница Messages Sandbox, номер WhatsApp'), vgo, vmsg);
+  const vform = el('form', 'grid gap-3', vin('key', 'API key', 'Главная страница кабинета Vonage'), vin('secret', 'API secret', 'Там же, рядом с ключом', 'password'), vin('phone', 'Номер песочницы', 'Страница Messages Sandbox, 11 цифр целиком'), vgo, vmsg);
   vform.onsubmit = async (e) => {
     e.preventDefault(); vgo.disabled = true; vgo.textContent = 'Подключаю…'; vmsg.hidden = true;
     const r = await api('whatsapp', { method: 'POST', body: JSON.stringify({ kind: 'vonage', cafe: '', ...Object.fromEntries(Object.entries(vf).map(([k, i]) => [k, i.value])) }) }).catch(() => null), j = await r?.json().catch(() => null);

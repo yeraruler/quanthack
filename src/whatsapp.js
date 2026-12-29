@@ -80,7 +80,7 @@ export async function connectVonage({ key, secret, phone, cafe }, origin) {
   key = String(key || '').trim(); secret = String(secret || '').trim(); phone = String(phone || '').replace(/\D/g, '');
   if (!/^[\w-]{6,40}$/.test(key)) throw new Error('API key это 8 букв и цифр с главной страницы кабинета Vonage.');
   if (!/^[\x21-\x7e]{8,100}$/.test(secret)) throw new Error('Вставьте API secret целиком, без пробелов.');
-  if (!/^\d{10,15}$/.test(phone)) throw new Error('Номер песочницы написан на странице Messages Sandbox, только цифры.');
+  if (!/^\d{10,15}$/.test(phone) || (phone[0] === '1' && phone.length !== 11)) throw new Error('Номер песочницы вставьте целиком, как на странице Messages Sandbox: в американском номере 11 цифр.');
   if (!origin.startsWith('https://')) throw new Error('Откройте панель на сайте с https: на localhost сообщения из WhatsApp не придут.');
   const token = Buffer.from(`${key}:${secret}`).toString('base64'); let res;
   try { res = await fetch(VONAGE, { method: 'POST', signal: AbortSignal.timeout(10000), headers: { authorization: 'Basic ' + token, 'content-type': 'application/json' }, body: '{}' }); } catch { throw new Error('Не удалось связаться с Vonage. Повторите через минуту.'); }
@@ -107,6 +107,7 @@ export function signed(raw, headers, query) {
 // Vonage присылает одно сообщение без вложенности; статусы доставки приходят без message_type, их пропускаем
 function fromVonage(b) {
   if (b.channel !== 'whatsapp' || typeof b.message_type !== 'string' || !b.message_uuid || !/^\d{6,20}$/.test(String(b.from || ''))) return [];
+  console.log('Vonage: входящее', b.message_type);
   const id = String(b.reply?.id || ''), n = numbers.get('vonage'); if (n) n.lastIn = Date.now();
   return [{ id: String(b.message_uuid), from: String(b.from), number: 'vonage', pick: /^dish:MK\d+$/.test(id) ? id.slice(5) : null, text: typeof b.text === 'string' ? b.text : b.reply?.title ?? b.button?.text ?? null, type: b.message_type, audio: b.message_type === 'audio' ? 'vonage' : null }];
 }
