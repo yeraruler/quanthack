@@ -1,4 +1,5 @@
 // Голосовые: распознавание имитируем, проверяем всё вокруг него
+import { signin } from './signin.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -23,4 +24,4 @@ test('тишина, сбой и чужой файл', async () => { answer = () 
 const hook = async (id) => { const raw = JSON.stringify({ entry: [{ changes: [{ value: { metadata: { phone_number_id: '1' }, messages: [{ id, from: '70000000000', type: 'audio', audio: { id: 'media1', mime_type: 'audio/ogg' } }] } }] }] }); return real(base + '/webhook', { method: 'POST', body: raw, headers: { 'x-hub-signature-256': 'sha256=' + createHmac('sha256', 's').update(raw).digest('hex') } }); };
 test('голосовое в WhatsApp: показываем, что услышали, и отвечаем', async () => { answer = () => 'хочу плов'; await hook('v1'); assert.match(JSON.stringify(sent), /«хочу плов»/); assert.match(JSON.stringify(sent), /AFSONA/); assert.equal(asked.at(-1)[1], 'audio/ogg'); });
 test('файл с чужого адреса не скачиваем', async () => { mediaUrl = 'https://evil.example/fbsbx.com'; sent.length = 0; await hook('v2'); assert.match(JSON.stringify(sent), /Не удалось разобрать/); });
-test('в панели видно, что сообщение было голосом', async () => { const d = await (await real(base + '/api/admin/data', { headers: { 'x-admin-key': 'k'.repeat(12) } })).json(); assert.ok(d.chats.some((c) => c.preview.startsWith('Голосовое: '))); });
+test('в панели видно, что сообщение было голосом', async () => { const d = await (await real(base + '/api/admin/data', { headers: await signin(base) })).json(); assert.ok(d.chats.some((c) => c.preview.startsWith('Голосовое: '))); });

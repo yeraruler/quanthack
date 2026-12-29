@@ -1,4 +1,5 @@
 // Как на Vercel: два отдельных сервера и общая база Redis. Каждый запрос гостя попадает на другой сервер.
+import { signin } from './signin.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -9,6 +10,7 @@ const run = ([c, k, ...a]) => {
   if (c === 'SET') { if (a.includes('NX') && kv.has(k)) return null; kv.set(k, String(a[0])); return 'OK'; }
   if (c === 'EVAL') { const [, key, me] = a; if (kv.get(key) === me) { kv.delete(key); return 1; } return 0; }
   if (c === 'RPUSH') { kv.set(k, [...(kv.get(k) || []), a[0]]); return 1; } if (c === 'LPOP') { const x = kv.get(k) || null; kv.delete(k); return x; }
+  if (c === 'DEL') { kv.delete(k); return 1; } if (c === 'INCR') { const x = Number(kv.get(k) || 0) + 1; kv.set(k, String(x)); return x; }
   if (c === 'EXPIRE') return 1; if (c === 'HSET') { kv.set(k, { ...kv.get(k), [a[0]]: a[1] }); return 1; } if (c === 'HGETALL') return Object.entries(kv.get(k) || {}).flat();
   throw new Error('unknown ' + c);
 };
@@ -20,7 +22,7 @@ const boot = () => new Promise((ok, no) => {
 });
 const two = await Promise.all([boot(), boot()]); let n = 0; const next = () => two[n++ % 2].base;
 test.after(() => { two.forEach((x) => x.p.kill()); fake.close(); });
-const h = { 'x-admin-key': 'k'.repeat(12) }, post = async (p, b, head = {}, base = next()) => (await fetch(base + p, { method: 'POST', headers: head, body: JSON.stringify(b) })).json(), get = async (p) => (await fetch(next() + p, { headers: h })).json();
+const h = await signin(two[0].base), post = async (p, b, head = {}, base = next()) => (await fetch(base + p, { method: 'POST', headers: head, body: JSON.stringify(b) })).json(), get = async (p) => (await fetch(next() + p, { headers: h })).json();
 const id = 'verceltest1', say = (text) => post('/api/chat', { id, text });
 test('диалог, заказ и панель через два сервера', async () => {
   let r; for (const t of ['хочу бешбармак', 'да', 'нет', 'доставка завтра в 15:00, ул. Секретная 5, по городу, каспи', 'да']) r = await say(t);
@@ -36,3 +38,10 @@ test('заказы двадцати гостей одновременно не �
   assert.equal(new Set(nos).size, 20); assert.ok(nos.every(Boolean)); const d = await get('/api/admin/data'); assert.equal(d.orders.length, before + 20); assert.equal(d.stats.dialogs, 21);
 });
 test('verify token одинаковый на обоих серверах', async () => { const [a, b] = [await get('/api/admin/data'), await get('/api/admin/data')]; assert.equal(a.wa.verify, b.wa.verify); assert.equal(a.wa.temporary, false); });
+
+test('вход общий для всех серверов, лимит попыток тоже', async () => {
+  const [a, b] = two.map((x) => x.base), s = await signin(a); assert.match(s.cookie, /^__Host-sid=[a-f0-9]{64}$/);
+  assert.equal((await fetch(b + '/panel', { headers: s, redirect: 'manual' })).status, 200);
+  const bad = (base) => fetch(base + '/api/login', { method: 'POST', headers: { 'x-forwarded-for': '9.9.9.9' }, body: '{"login":"mkfamily","password":"x"}' }).then((r) => r.status), got = []; for (let i = 0; i < 6; i++) got.push(await bad(i % 2 ? a : b));
+  assert.deepEqual(got, [401, 401, 401, 401, 401, 429]);
+});

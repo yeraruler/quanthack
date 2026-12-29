@@ -8,24 +8,18 @@ const time = (t) => new Date(t).toLocaleTimeString('ru', { hour: '2-digit', minu
 const day = (t) => (new Date(t).toDateString() === new Date().toDateString() ? 'Сегодня' : new Date(t).toLocaleDateString('ru', { day: 'numeric', month: 'long' }));
 const stamp = (t) => (day(t) === 'Сегодня' ? time(t) : new Date(t).toLocaleDateString('ru', { day: 'numeric', month: 'short' }));
 const ST = { new: 'Новый', cooking: 'Готовится', sent: 'В пути', done: 'Выполнен', cancelled: 'Отменён' }, PAY = { cash: 'наличные', card: 'карта', kaspi: 'Kaspi' }, CH = (c) => (c === 'whatsapp' ? 'WhatsApp' : 'Веб-чат');
-let key = '', data = null, last = '', view = 'orders', open = null, chat = null, filter = 'all', cafe = '', find = '', orderFilter = 'live', ui = null;
-try { key = sessionStorage.k || ''; } catch { /* приватный режим */ }
-const api = (p, o = {}) => fetch('/api/admin/' + p, { ...o, headers: { 'x-admin-key': encodeURIComponent(key), 'content-type': 'application/json' } });
+let data = null, last = '', view = 'orders', open = null, chat = null, filter = 'all', cafe = '', find = '', orderFilter = 'live', ui = null;
+const api = (p, o = {}) => fetch('/api/admin/' + p, { ...o, headers: { 'content-type': 'application/json' } }).then((r) => { if (r.status === 401) login(); return r; });
 const card = (c, ...k) => el('section', 'bg-card rounded-3xl p-5 ' + c, ...k);
 
 const logo = (c) => { const e = el('img', c); e.src = '/assets/emblem-app.svg'; e.alt = ''; return e; };
-function login(msg) {
-  ui = null; last = ''; const i = el('input', 'rounded-xl border border-line px-5 min-h-12 w-full'); i.type = 'password'; i.autocomplete = 'current-password'; i.placeholder = 'Ключ доступа'; i.setAttribute('aria-label', 'Ключ доступа');
-  const go = el('button', 'btn-main', 'Войти'), f = el('form', 'bg-card rounded-3xl p-7 grid gap-4 w-full max-w-sm', logo('w-16 h-16 rounded-2xl'), el('h1', 'text-2xl font-bold', 'Панель ресторана'), i, go, msg && el('p', 'text-bad font-semibold', msg));
-  f.onsubmit = (e) => { e.preventDefault(); key = i.value.trim(); try { sessionStorage.k = key; } catch { /* приватный режим */ } load(); };
-  app.replaceChildren(el('div', 'h-full grid place-items-center p-4 bg-deep', f)); i.focus();
-}
+const login = () => location.replace('/login');
 function shell() {
   const tabs = { orders: ['receipt-text', 'Заказы'], chats: ['messages-square', 'Чаты'], stats: ['chart-column', 'Аналитика'], wa: ['smartphone', 'WhatsApp'] };
   ui = { tab: {}, main: el('main', 'min-h-0 min-w-0 flex-1 flex flex-col') };
   const nav = el('nav', 'flex md:grid gap-1 content-start min-w-0 max-md:flex-1 max-md:grid max-md:grid-cols-[repeat(4,auto)]', ...Object.entries(tabs).map(([k, [i, n]]) => (ui.tab[k] = button('tab sect', () => { view = k; draw(); }, icon(i), n, el('span', 'badge ml-auto')))));
   nav.setAttribute('aria-label', 'Разделы');
-  const out = button('tab flex-none max-md:w-11 max-md:px-0 max-md:justify-center', () => { key = ''; try { delete sessionStorage.k; } catch { /* нет хранилища */ } login(); }, icon('log-out'), el('span', 'max-md:sr-only', 'Выйти'));
+  const out = button('tab flex-none max-md:w-11 max-md:px-0 max-md:justify-center', async () => { await fetch('/api/logout', { method: 'POST' }).catch(() => null); location.replace('/'); }, icon('log-out'), el('span', 'max-md:sr-only', 'Выйти'));
   const th = el('div', 'flex gap-1 rounded-2xl p-1 bg-black/20 mt-auto max-md:hidden'), paint = () => th.replaceChildren(...[['auto', 'monitor', 'Как на устройстве'], ['light', 'sun', 'Светлая'], ['dark', 'moon', 'Тёмная']].map(([k, i, n]) => { const b = button('tab flex-1 justify-center px-0! min-h-10!' + (mkTheme.get() === k ? ' on' : ''), () => { mkTheme.set(k); paint(); }, icon(i)); b.title = n; b.setAttribute('aria-label', 'Тема: ' + n); return b; })); paint();
   app.replaceChildren(el('div', 'h-full flex flex-col md:flex-row', el('aside', 'bg-deep text-white flex-none md:w-60 p-3 md:p-4 flex md:flex-col gap-2 md:gap-5', el('h1', 'flex items-center gap-2 font-extrabold text-lg max-md:hidden', logo('w-12 h-12 rounded-2xl'), 'MK Family'), nav, th, out), ui.main));
 }
@@ -155,9 +149,9 @@ function draw() {
 // короткий звук, когда пришёл новый заказ. Браузер разрешает его после первого нажатия на странице
 function ding() { try { const c = new AudioContext(); [660, 880].forEach((f, i) => { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0.12, c.currentTime + i * 0.16); g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + i * 0.16 + 0.3); o.connect(g).connect(c.destination); o.start(c.currentTime + i * 0.16); o.stop(c.currentTime + i * 0.16 + 0.32); }); setTimeout(() => c.close(), 900); } catch { /* звук запрещён */ } }
 async function load() {
-  if (!key) return login(); let r; try { r = await api('data'); } catch { return; }
-  if (r.status === 401) { key = ''; return login('Ключ не подошёл'); } if (!r.ok) return;
+  let r; try { r = await api('data'); } catch { return; }
+  if (!r.ok) return;
   const t = await r.text(); if (t !== last) { const was = data?.orders[0] ? Math.max(...data.orders.map((o) => o.no)) : 0, first = !data; last = t; data = JSON.parse(t); const fresh = data.orders.filter((o) => o.status === 'new').length; document.title = (fresh ? `(${fresh}) ` : '') + 'Панель MK Family'; if (!first && data.orders.some((o) => o.no > was)) ding(); if (view === 'chats' && ui?.shown === 'chats') { drawList(); const b = data.chats.filter((c) => c.need).length, g = ui.tab.chats.querySelector('.badge'); g.hidden = !b; g.textContent = b || ''; } else draw(); }
   if (view === 'chats') loadChat();
 }
-load(); setInterval(() => { if (key && !document.hidden) load(); }, 4000);
+load(); setInterval(() => { if (!document.hidden) load(); }, 4000);

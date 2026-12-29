@@ -1,4 +1,5 @@
 // Песочница 360dialog: один ключ, автоматический webhook, экономия 25 сообщений
+import { signin } from './signin.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { request } from 'node:http';
@@ -10,7 +11,7 @@ globalThis.fetch = async (u, o) => {
   if (String(u).endsWith('/configs/webhook')) { hook = b.url; return new Response(o.body); }
   sent.push(b); return new Response('{}', { status: code !== 200 ? code : noButtons && b.type !== 'text' ? 400 : 200 });
 };
-await new Promise((r) => server.listen(0, r)); const port = server.address().port, base = `http://localhost:${port}`, h = { 'x-admin-key': 'k'.repeat(12) }; test.after(() => server.close());
+await new Promise((r) => server.listen(0, r)); const port = server.address().port, base = `http://localhost:${port}`, h = await signin(base); test.after(() => server.close());
 const connect = (token, host) => new Promise((ok) => { const q = request({ port, path: '/api/admin/whatsapp', method: 'POST', headers: { ...h, host } }, async (r) => { let t = ''; for await (const c of r) t += c; ok({ code: r.statusCode, ...JSON.parse(t) }); }); q.end(JSON.stringify({ kind: 'd360', token })); });
 let n = 0; const say = async (msg) => (await real(base + new URL(hook).pathname + new URL(hook).search, { method: 'POST', body: JSON.stringify({ entry: [{ changes: [{ field: 'messages', value: { messages: [{ id: 'w' + n++, ...msg }] } }] }] }) })).status;
 const text = (body, who = { from: '77000000000' }) => ({ ...who, type: 'text', text: { body } }), num = async () => (await (await real(base + '/api/admin/data', { headers: h })).json()).wa.numbers[0];

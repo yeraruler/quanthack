@@ -10,11 +10,11 @@ test('фото есть только у позиций базы, блюдо бе
 });
 test('фото в интерфейсе взяты из той же таблицы, файлы страниц существуют', () => {
   const js = read('assets/chat.js'), known = new Set(Object.values(photos)), used = [...js.matchAll(/"(til[a-z0-9-]+\/[^"]+)"/g)].map((m) => m[1]); assert.ok(used.length >= 16); for (const u of used) assert.ok(known.has(u), u);
-  for (const p of ['index.html', 'admin.html']) for (const [, u] of read(p).matchAll(/(?:href|src)="(\/assets\/[^"#]+)/g)) assert.ok(has(u), u);
+  for (const p of ['index.html', 'login.html', '../panel/index.html']) for (const [, u] of read(p).matchAll(/(?:href|src)="(\/assets\/[^"#]+)/g)) assert.ok(has(u), u);
   for (const i of JSON.parse(read('assets/app.webmanifest')).icons) assert.ok(has(i.src), i.src);
-  const icons = read('assets/icons.svg'); for (const f of ['chat.js', 'admin.js']) for (const [, n] of read('assets/' + f).matchAll(/icon\('([a-z0-9-]+)'/g)) assert.ok(icons.includes(`id="${n}"`), n);
+  const icons = read('assets/icons.svg'); for (const f of ['assets/chat.js', '../panel/app.js']) for (const [, n] of read(f).matchAll(/icon\('([a-z0-9-]+)'/g)) assert.ok(icons.includes(`id="${n}"`), n);
 });
-test('скрипты страниц без синтаксических ошибок', async () => { const { Script } = await import('node:vm'); for (const f of ['chat', 'admin', 'theme', 'vendor', 'cut']) assert.doesNotThrow(() => new Script(read(`assets/${f}.js`)), f); });
+test('скрипты страниц без синтаксических ошибок', async () => { const { Script } = await import('node:vm'); for (const f of ['assets/chat', 'assets/login', '../panel/app', 'assets/theme', 'assets/vendor', 'assets/cut']) assert.doesNotThrow(() => new Script(read(`${f}.js`)), f); });
 
 test('контуры блюд: каждый привязан к фото из базы, файл на месте, рамка внутри кадра', () => {
   const cut = JSON.parse(read('assets/cut.js').match(/window\.CUT = (.*);/)[1]), known = new Set(Object.values(photos)); assert.ok(Object.keys(cut).length > 450);

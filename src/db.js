@@ -31,11 +31,12 @@ async function lockRedis(key, run, ttl) {
 export const lock = redisOn ? (key, run, ttl = 25000) => lockLocal(key, () => lockRedis(key, run, ttl)) : lockLocal;
 
 // ---------- в памяти ----------
-const sessions = new Map(), events = new Map(), seen = new Map(), masks = new Map();
+const sessions = new Map(), events = new Map(), seen = new Map(), masks = new Map(), small = new Map();
 const store = redisOn ? null : new Store(E.DATA_FILE === 'off' ? null : new URL('../var/store.json', import.meta.url));
 if (!redisOn) setInterval(() => {
   const old = Date.now() - DAY * 1000;
   for (const [k, s] of sessions) if (s.last < old) { sessions.delete(k); events.delete(k); masks.delete(s.mask); }
+  for (const [k, x] of small) if (x.till < Date.now()) small.delete(k);
   for (const [k, t] of seen) if (t < old) seen.delete(k);
 }, 60e3).unref();
 const memory = {
@@ -48,6 +49,9 @@ const memory = {
   chat: async (mask) => store.data.chats.find((c) => c.id === mask) || null,
   // Меняем заказы, статистику и переписку одним шагом, вместе с состоянием диалога
   change: async (mask, fn, s) => { const r = fn(store); store.save(); if (s) { sessions.set(s.id, s); masks.set(s.mask, s.id); } return r; },
+  get: async (k) => { const x = small.get(k); if (x && x.till < Date.now()) { small.delete(k); return null; } return x ? x.v : null; },
+  put: async (k, v, sec) => { small.set(k, { v, till: Date.now() + sec * 1000 }); }, drop: async (k) => { small.delete(k); },
+  count: async (k, sec) => { const v = ((await memory.get(k)) || 0) + 1; small.set(k, { v, till: v > 1 ? small.get(k).till : Date.now() + sec * 1000 }); return v; },
   getWa: async () => null, setWa: async () => {}, waState: async () => ({}), setWaState: async () => {},
 };
 
@@ -70,6 +74,8 @@ const remote = {
     if (s) out.push(['SET', 's:' + s.id, JSON.stringify(s), 'EX', DAY], ['SET', 'm:' + s.mask, s.id, 'EX', DAY]);
     await redis(out, 'multi-exec'); return r;
   }, 10000),
+  get: async (k) => (await redis([['GET', k]]))[0], put: async (k, v, sec) => { await redis([['SET', k, v, 'EX', sec]]); }, drop: async (k) => { await redis([['DEL', k]]); },
+  count: async (k, sec) => (await redis([['SET', k, 0, 'NX', 'EX', sec], ['INCR', k]], 'multi-exec'))[1],
   getWa: async () => parse((await redis([['GET', 'wa']]))[0]) || [],
   setWa: async (list) => { await redis([['SET', 'wa', JSON.stringify(list)]]); },
   waState: async () => { const a = (await redis([['HGETALL', 'wa:state']]))[0] || [], o = {}; for (let i = 0; i < a.length; i += 2) o[a[i]] = parse(a[i + 1]); return o; },

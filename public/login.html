@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><title>Вход</title>
+<link rel="icon" href="/assets/emblem.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/assets/icon-192.png">
+<script src="/assets/theme.js"></script><link rel="stylesheet" href="/assets/app.css"></head>
+<body class="min-h-dvh grid place-items-center p-4 bg-page">
+<form id="f" class="bg-card border border-line rounded-3xl p-7 grid gap-4 w-full max-w-sm" method="post" action="/login">
+  <img src="/assets/emblem.svg" alt="" width="56" height="56" class="w-14 h-14">
+  <h1 class="text-3xl font-extrabold tracking-tight">Вход</h1>
+  <label class="grid gap-1.5 font-semibold">Логин<input id="l" name="username" class="field w-full font-normal" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="100" required></label>
+  <label class="grid gap-1.5 font-semibold">Пароль<input id="p" name="password" type="password" class="field w-full font-normal" autocomplete="current-password" maxlength="200" required></label>
+  <p id="m" class="text-bad font-semibold" role="alert" hidden></p>
+  <button id="go" class="btn-main w-full">Войти</button>
+  <a href="/" class="text-center font-semibold text-mut hover:text-ink py-2">На главную</a>
+</form>
+<script src="/assets/login.js" defer></script></body></html>

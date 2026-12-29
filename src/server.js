@@ -1,7 +1,6 @@
 // Один сервер: веб-чат, webhook WhatsApp и панель ресторана. Сторонних пакетов для запуска не нужно, нужен Node 22.9+.
 import { createServer } from 'node:http';
 import { readFileSync, readdirSync } from 'node:fs';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { newSession, handle } from './dialog.js';
 import { Store, hide } from './store.js';
 import { cardsView, hasPhoto } from './cards.js';
@@ -11,15 +10,17 @@ import { toEn } from './en-text.js';
 import { groups, freeFrom, WHY } from './recommend.js';
 import { isOpen, hoursText, nowMin, when } from './hours.js';
 import { parse, mergeParsed } from './nlu.js';
-import { understand, llmOn, llmStats } from './llm.js';
+import { understand, llmOn } from './llm.js';
 import * as wa from './whatsapp.js';
 import { transcribe, voiceOn, AUDIO } from './voice.js';
 import { db, lock, durable, redisOn } from './db.js';
+import { signIn, signOut, signedIn, sameSite, LOGIN, PASSWORD } from './auth.js';
 
 const PORT = Number(process.env.PORT || 3000);
-const ADMIN_KEY = process.env.ADMIN_KEY || randomBytes(6).toString('hex');
 const page = (f) => readFileSync(new URL(`../public/${f}`, import.meta.url));
-const PAGES = { '/': page('index.html'), '/admin': page('admin.html') };
+const PAGES = { '/': page('index.html'), '/login': page('login.html') };
+const PANEL = { '/panel': [page('../panel/index.html'), 'text/html; charset=utf-8'], '/panel/app.js': [page('../panel/app.js'), 'text/javascript; charset=utf-8'] }; // только после входа, в открытой папке этих файлов нет
+const SAFE = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url))).headers[0].headers.map((h) => [h.key.toLowerCase(), h.value]); // защитные заголовки одни и те же здесь и на Vercel
 const TYPES = { css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml', woff2: 'font/woff2', txt: 'text/plain; charset=utf-8', png: 'image/png', webp: 'image/webp', webmanifest: 'application/manifest+json' };
 const ASSETS = Object.fromEntries(readdirSync(new URL('../public/assets', import.meta.url)).filter((f) => f.includes('.')).map((f) => ['/assets/' + f, [page('assets/' + f), TYPES[f.split('.').pop()] || 'application/octet-stream']]));
 
@@ -79,18 +80,30 @@ const tell = (id, text) => (id.startsWith('wa:') ? toGuest(id, { text }) : db.pu
 const read = (req, max = 65536) => new Promise((ok, no) => { const a = []; let n = 0; req.on('data', (c) => { n += c.length; if (n > max) { no(Object.assign(new Error('too big'), { code: 413 })); req.destroy(); } else a.push(c); }); req.on('end', () => ok(Buffer.concat(a))); req.on('error', no); });
 const json = (res, code, o) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
 const limited = (key, max) => { const n = (hits.get(key) || 0) + 1; hits.set(key, n); return n > max; };
-const admin = (req) => { const a = Buffer.from(String(req.headers['x-admin-key'] || '')), b = Buffer.from(ADMIN_KEY); return a.length === b.length && timingSafeEqual(a, b); };
+const body = async (req, max) => { const b = JSON.parse(await read(req, max)); if (!b || typeof b !== 'object') throw new SyntaxError('body'); return b; };
 const ip = (req) => String(req.headers['x-forwarded-for'] || req.socket.remoteAddress).split(',').pop().trim();
 const STATUS = { cooking: ['подтверждён оператором, готовится', 'расталды, дайындалып жатыр', 'is confirmed by the operator and being prepared'], sent: ['в пути', 'жолда', 'is on the way'], done: ['выполнен. Спасибо!', 'орындалды. Рахмет!', 'is completed. Thank you!'], cancelled: ['отменён оператором', 'оператор тоқтатты', 'is cancelled by the operator'] };
 
 export const server = createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://x'); const path = url.pathname;
-  res.setHeader('x-content-type-options', 'nosniff'); res.setHeader('referrer-policy', 'no-referrer');
+  for (const [k, v] of SAFE) res.setHeader(k, v);
+  let url; try { url = new URL(req.url, 'http://x'); } catch { return json(res, 400, { error: 'bad request' }); } // кривой адрес не должен ронять сервер
+  const path = url.pathname;
   try {
-    if (req.method === 'GET' && PAGES[path]) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://thb.tildacdn.pro; frame-ancestors 'none'" }); return res.end(PAGES[path]); }
+    if (req.method === 'GET' && PAGES[path]) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(PAGES[path]); }
     if (req.method === 'GET' && /^\/assets\/(cut|scene|logo)\/[a-z0-9-]+\.webp$/i.test(path)) { let b; try { b = readFileSync(new URL('../public' + path, import.meta.url)); } catch { return json(res, 404, { error: 'not found' }); } res.writeHead(200, { 'content-type': 'image/webp', 'cache-control': 'public, max-age=604800' }); return res.end(b); }
     if (req.method === 'GET' && ASSETS[path]) { res.writeHead(200, { 'content-type': ASSETS[path][1], 'cache-control': /\.(woff2|bin)$/.test(path) ? 'public, max-age=86400' : 'no-cache' }); return res.end(ASSETS[path][0]); }
-    if (path === '/health') return json(res, 200, { ok: true, storage: redisOn ? 'redis' : 'memory', whatsapp: wa.waOn(), voice: voiceOn, llm: llmOn, model: llmStats });
+    if (path === '/health') return json(res, 200, { ok: true, storage: redisOn ? 'redis' : 'memory', whatsapp: wa.waOn(), voice: voiceOn, llm: llmOn });
+
+    if (path === '/api/login' && req.method === 'POST') {
+      if (!sameSite(req)) return json(res, 403, { error: 'origin' });
+      const b = await body(req, 2048), r = await signIn(ip(req), b.login, b.password); if (r.cookie) res.setHeader('set-cookie', r.cookie);
+      return json(res, r.code, { ok: r.code === 200 });
+    }
+    if (path === '/api/logout' && req.method === 'POST') { if (!sameSite(req)) return json(res, 403, { error: 'origin' }); res.setHeader('set-cookie', await signOut(req)); return json(res, 200, { ok: true }); }
+    if (PANEL[path] && req.method === 'GET') {
+      if (!(await signedIn(req))) { if (path !== '/panel') return json(res, 404, { error: 'not found' }); res.writeHead(302, { location: '/login', 'cache-control': 'no-store' }); return res.end(); }
+      res.writeHead(200, { 'content-type': PANEL[path][1], 'cache-control': 'no-store' }); return res.end(PANEL[path][0]);
+    }
 
     if (path === '/api/info') return json(res, 200, RESTAURANTS.map((r) => ({ name: r.name, about: [...WHY[r.name], toEn(WHY[r.name][0])], hours: hoursText(r.name), open: isOpen(r.name, nowMin()) })));
 
@@ -105,7 +118,7 @@ export const server = createServer(async (req, res) => {
     }
 
     if (path === '/api/chat' && req.method === 'POST') {
-      const b = JSON.parse(await read(req, 8192));
+      const b = await body(req, 8192);
       if (!/^[a-z0-9-]{8,64}$/i.test(b.id || '') || typeof b.text !== 'string' || !b.text.trim()) return json(res, 400, { error: 'bad request' });
       if (limited('c' + b.id, 60) || limited('i' + ip(req), 300)) return json(res, 429, { text: 'Слишком много сообщений подряд, подождите минуту.', buttons: [] });
       let act; // нажатие на карточку или количество: принимаем только блюдо из базы
@@ -122,7 +135,7 @@ export const server = createServer(async (req, res) => {
     }
     if (path === '/api/events') { const id = url.searchParams.get('id') || ''; return json(res, 200, /^[a-z0-9-]{8,64}$/i.test(id) && !limited('e' + ip(req), 300) ? await db.drain('web:' + id) : []); }
 
-    if (path === '/webhook' || path.startsWith('/api/admin')) await wa.sync();
+    if (path === '/webhook') await wa.sync();
     if (path === '/webhook' && req.method === 'GET') { const c = wa.verify(url.searchParams); res.writeHead(c ? 200 : 403, { 'content-type': 'text/plain' }); return res.end(c || 'forbidden'); }
     if (path === '/webhook' && req.method === 'POST') {
       const raw = await read(req, 1e6);
@@ -144,25 +157,27 @@ export const server = createServer(async (req, res) => {
 
     if (path.startsWith('/api/admin')) {
       if (limited('a' + ip(req), 200)) return json(res, 429, { error: 'limit' });
-      if (!admin(req)) return json(res, 401, { error: 'key' });
+      if (!(await signedIn(req))) return json(res, 401, { error: 'login' });
+      if (req.method !== 'GET' && !sameSite(req)) return json(res, 403, { error: 'origin' });
+      await wa.sync();
       if (path === '/api/admin/data') { const d = await db.data(); const top = (o) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 12); return json(res, 200, { orders: d.orders.slice(0, 100), requests: d.requests.slice(0, 40), stats: d.stats, queries: top(d.queries), notFound: top(d.notFound), wa: { numbers: wa.list(), verify: wa.verifyToken, temporary: !durable }, restaurants: RESTAURANTS.map((r) => r.name), chats: d.chats.map((c) => ({ id: c.id, channel: c.channel, cafe: c.cafe || null, rests: c.rests || [], last: c.last, need: c.need, orders: c.orders, count: c.count || 0, preview: c.preview || '' })) }); }
       if (path === '/api/admin/chat') { const c = await db.chat(url.searchParams.get('id')); return c ? json(res, 200, { ...c, online: Boolean(await db.live(c.id)) }) : json(res, 404, { error: 'not found' }); }
       if (path === '/api/admin/message' && req.method === 'POST') { // ответ оператора гостю
-        const b = JSON.parse(await read(req, 8192)), text = typeof b.text === 'string' ? b.text.trim().slice(0, 1000) : '', c = await db.chat(String(b.chat)), id = c && (await db.live(c.id));
+        const b = await body(req, 8192), text = typeof b.text === 'string' ? b.text.trim().slice(0, 1000) : '', c = await db.chat(String(b.chat)), id = c && (await db.live(c.id));
         if (!text || !c) return json(res, 400, { error: 'bad' });
         if (!id) return json(res, 409, { error: 'offline' });
         if (!(await tell(id, 'Оператор: ' + text))) return json(res, 502, { error: 'send' });
         await db.change(c.id, (store) => { store.say(c.id, c.channel, 'operator', hide(text)).need = false; }); return json(res, 200, { ok: true });
       }
       if (path === '/api/admin/whatsapp' && req.method === 'POST') { // подключить номер
-        const b = JSON.parse(await read(req, 8192)); if (b.cafe && !RESTAURANTS.some((r) => r.name === b.cafe)) return json(res, 400, { error: 'Такого ресторана нет в базе.' });
+        const b = await body(req, 8192); if (b.cafe && !RESTAURANTS.some((r) => r.name === b.cafe)) return json(res, 400, { error: 'Такого ресторана нет в базе.' });
         const local = /^(localhost|127\.)/.test(req.headers.host || '');
         try { if (b.kind === 'd360') await wa.connect360(b, `${local ? 'http' : 'https'}://${req.headers.host}`); else await wa.connect(b); } catch (e) { return json(res, 400, { error: e.message }); }
         return json(res, 200, { ok: true });
       }
-      if (path === '/api/admin/whatsapp/remove' && req.method === 'POST') { const b = JSON.parse(await read(req, 1024)); return (await wa.disconnect(String(b.id))) ? json(res, 200, { ok: true }) : json(res, 400, { error: 'Номер из настроек сервера отключается в .env.' }); }
+      if (path === '/api/admin/whatsapp/remove' && req.method === 'POST') { const b = await body(req, 1024); return (await wa.disconnect(String(b.id))) ? json(res, 200, { ok: true }) : json(res, 400, { error: 'Номер из настроек сервера отключается в .env.' }); }
       if (path === '/api/admin/status' && req.method === 'POST') {
-        const b = JSON.parse(await read(req, 1024)), o = (await db.data()).orders.find((x) => x.no === b.no);
+        const b = await body(req, 1024), o = (await db.data()).orders.find((x) => x.no === b.no);
         if (!o || !Object.hasOwn(STATUS, b.status)) return json(res, 400, { error: 'bad' });
         const id = await db.live(o.user), text = o.lang === 'en' ? `Order No. ${o.no} ${STATUS[b.status][2]}` : o.lang === 'kz' ? `№${o.no} тапсырыс: ${STATUS[b.status][1]}` : `Заказ №${o.no} ${STATUS[b.status][0]}`;
         await db.change(o.user, (store) => { store.data.orders.find((x) => x.no === o.no).status = b.status; if (id) store.say(o.user, o.channel, 'bot', text); });
@@ -177,5 +192,5 @@ export const server = createServer(async (req, res) => {
   }
 });
 if (process.env.NODE_ENV !== 'test' && !process.env.VERCEL) server.listen(PORT, () => {
-  console.log(`Веб-чат: http://localhost:${PORT}\nПанель:  http://localhost:${PORT}/admin${process.env.ADMIN_KEY ? '' : `  (ключ на этот запуск: ${ADMIN_KEY})`}\nWhatsApp: ${wa.waOn() ? 'подключён' : 'не подключён, добавьте номер в панели'}, языковая модель: ${llmOn ? 'включена' : 'нет ключа, работаем по правилам'}`);
+  console.log(`Веб-чат: http://localhost:${PORT}\nПанель:  http://localhost:${PORT}/login${process.env.ADMIN_KEY ? '' : `  (логин ${LOGIN}, пароль на этот запуск: ${PASSWORD})`}\nWhatsApp: ${wa.waOn() ? 'подключён' : 'не подключён, добавьте номер в панели'}, языковая модель: ${llmOn ? 'включена' : 'нет ключа, работаем по правилам'}`);
 });

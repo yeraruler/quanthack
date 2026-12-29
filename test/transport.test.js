@@ -1,3 +1,4 @@
+import { signin } from './signin.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
@@ -38,14 +39,14 @@ test('чат, заказ и панель', async () => {
   const say = async (text) => (await real(base + '/api/chat', { method: 'POST', body: JSON.stringify({ id: 'testtest1', text }) })).json(); let r;
   for (const t of ['хочу бешбармак', 'да', 'нет', 'доставка завтра в 15:00, ул. Мира 5, по городу, каспи', 'да']) r = await say(t);
   assert.ok(r.order, r.text); assert.equal((await real(base + '/api/admin/data')).status, 401);
-  const h = { 'x-admin-key': 'k'.repeat(12) }; const d = await (await real(base + '/api/admin/data', { headers: h })).json(); assert.equal(d.orders[0].no, r.order); assert.doesNotMatch(JSON.stringify(d), /70000000000|testtest1/);
+  const h = await signin(base); const d = await (await real(base + '/api/admin/data', { headers: h })).json(); assert.equal(d.orders[0].no, r.order); assert.doesNotMatch(JSON.stringify(d), /70000000000|testtest1/);
   assert.equal((await real(base + '/api/admin/status', { method: 'POST', headers: h, body: JSON.stringify({ no: r.order, status: 'cooking' }) })).status, 200);
   assert.match((await (await real(base + '/api/events?id=testtest1')).json())[0], /готовится/);
   assert.equal((await real(base + '/api/chat', { method: 'POST', body: '{bad' })).status, 400); assert.equal((await real(base + '/api/chat', { method: 'POST', body: JSON.stringify({ id: 'x', text: 'a' }) })).status, 400);
 });
 test('модель не может подсунуть числа', () => { assert.ok(accept('нас пятеро, 7 тыщ', 'нас 5, до 7000 ₸')); assert.ok(!accept('хочу плов', 'плов за 100 ₸')); });
 test('панель: история чата, ответ оператора, адрес не хранится в переписке', async () => {
-  const post = (p, b, h = {}) => real(base + p, { method: 'POST', headers: h, body: JSON.stringify(b) }), h = { 'x-admin-key': 'k'.repeat(12) }, id = 'historytest1';
+  const post = (p, b, h = {}) => real(base + p, { method: 'POST', headers: h, body: JSON.stringify(b) }), h = await signin(base), id = 'historytest1';
   const r = await (await post('/api/chat', { id, text: 'хочу донер' })).json(); assert.ok(r.cards.items.length > 3);
   const p = await (await post('/api/chat', { id, text: 'подмена', act: { id: r.cards.items[1].id } })).json(); assert.equal(p.cart.groups[0].items[0].id, r.cards.items[1].id);
   for (const act of [{ id: 'MK999' }, { id: '__proto__' }, { id: 'MK012', qty: -1 }, { id: 'MK012', qty: 1.5 }]) assert.equal((await post('/api/chat', { id, text: 'x', act })).status, 400);

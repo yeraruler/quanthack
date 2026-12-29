@@ -1,4 +1,5 @@
 // Подключение номеров из панели: проверка ключей, свой номер у кафе, чужой подписью сообщение не подделать
+import { signin } from './signin.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
@@ -16,7 +17,7 @@ globalThis.fetch = async (u, o) => { // Meta: сверяет токен и по�
   const proof = u.searchParams.get('appsecret_proof'); if (proof && proof !== createHmac('sha256', SECRET[token]).update(token).digest('hex')) return fail(100);
   return new Response(JSON.stringify({ id, display_phone_number: '+1 555 000 ' + id.slice(-4), verified_name: 'Test' }));
 };
-await new Promise((r) => server.listen(0, r)); const base = `http://localhost:${server.address().port}`, h = { 'x-admin-key': 'k'.repeat(12) };
+await new Promise((r) => server.listen(0, r)); const base = `http://localhost:${server.address().port}`, h = await signin(base);
 test.after(() => server.close());
 const post = (p, b, head = h) => real(base + p, { method: 'POST', headers: head, body: JSON.stringify(b) }), data = async () => (await real(base + '/api/admin/data', { headers: h })).json();
 const hook = (secret, number, from, text, id = Math.random()) => { const raw = JSON.stringify({ entry: [{ changes: [{ value: { metadata: { phone_number_id: number }, messages: [{ id: 'm' + id, from, type: 'text', text: { body: text } }] } }] }] }); return real(base + '/webhook', { method: 'POST', body: raw, headers: { 'x-hub-signature-256': 'sha256=' + createHmac('sha256', secret).update(raw).digest('hex') } }); };
