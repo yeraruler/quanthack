@@ -83,8 +83,10 @@ export async function connectVonage({ key, secret, phone, cafe }, origin) {
   if (!/^\d{10,15}$/.test(phone)) throw new Error('Номер песочницы написан на странице Messages Sandbox, только цифры.');
   if (!origin.startsWith('https://')) throw new Error('Откройте панель на сайте с https: на localhost сообщения из WhatsApp не придут.');
   const token = Buffer.from(`${key}:${secret}`).toString('base64'); let res;
-  try { res = await fetch(`https://api.nexmo.com/accounts/${key}/secrets`, { signal: AbortSignal.timeout(10000), headers: { authorization: 'Basic ' + token } }); } catch { throw new Error('Не удалось связаться с Vonage. Повторите через минуту.'); }
-  if (!res.ok) throw new Error([401, 403].includes(res.status) ? 'Vonage не приняла API key или API secret. Скопируйте оба ещё раз.' : `Vonage вернула ошибку ${res.status}. Повторите через минуту.`);
+  try { res = await fetch(VONAGE, { method: 'POST', signal: AbortSignal.timeout(10000), headers: { authorization: 'Basic ' + token, 'content-type': 'application/json' }, body: '{}' }); } catch { throw new Error('Не удалось связаться с Vonage. Повторите через минуту.'); }
+  // пустой запрос никому не уходит: 401 значит неверный ключ, 400 или 422 значит ключ верный, а сообщения в запросе нет
+  if (![400, 422].includes(res.status)) console.error('Vonage connect', res.status);
+  if (!res.ok && ![400, 422].includes(res.status)) throw new Error(res.status === 401 ? 'Vonage не приняла API secret. Нужен именно API secret, не Signature secret. Новый секрет начинает работать через пару минут.' : `Vonage вернула ошибку ${res.status}. Повторите через минуту.`);
   const old = numbers.get('vonage'), again = old?.token === token;
   const n = { id: 'vonage', token, hook: old?.hook || randomBytes(18).toString('hex'), cafe: cafe || null, phone: '+' + phone, name: 'песочница Vonage', from: 'panel', sent: again ? old.sent : 0, plain: false, lastIn: again ? old.lastIn : 0, error: '' };
   numbers.set('vonage', n); await save(); await mark(n);
