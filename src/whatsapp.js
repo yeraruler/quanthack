@@ -1,4 +1,4 @@
-// Официальное подключение: WhatsApp Cloud API (Meta) или песочница 360dialog.
+// Официальное подключение: WhatsApp Cloud API (Meta), песочница 360dialog или песочница Vonage.
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { money } from './text.js';
@@ -7,6 +7,8 @@ import { db, redisOn } from './db.js';
 const { WA_TOKEN, WA_PHONE_ID, WA_APP_SECRET, WA_VERIFY_TOKEN, D360_API_KEY, D360_WEBHOOK_KEY } = process.env;
 const GRAPH = `https://graph.facebook.com/${process.env.WA_API_VERSION || 'v23.0'}/`;
 const D360 = 'https://waba-sandbox.360dialog.io/v1/', D360_MAX = 25; // песочница даёт 25 сообщений на всё время
+const VONAGE = 'https://messages-sandbox.nexmo.com/v1/messages', VONAGE_MAX = 100; // песочница Vonage: 100 сообщений в месяц, одно в секунду
+export const SANDBOX = new Set(['d360', 'vonage']); // без голосовых и с одним сообщением на ответ
 
 // Подключённые номера: из .env и из панели. Ключи лежат только на сервере (var/ не попадает в git), в панель уходят последние 4 знака.
 const FILE = redisOn || process.env.DATA_FILE === 'off' ? null : new URL('../var/whatsapp.json', import.meta.url);
@@ -35,7 +37,7 @@ const mark = (n) => db.setWaState(n.id, { lastIn: n.lastIn, error: n.error, sent
 export const waOn = () => numbers.size > 0;
 export const cafeOf = (id) => numbers.get(id)?.cafe || null;
 export const phoneOf = (id) => String(numbers.get(id)?.phone || '').replace(/\D/g, ''); // куда вернуться из меню с фото
-export const list = () => [...numbers.values()].map((n) => ({ id: n.id, cafe: n.cafe, phone: n.phone || '', name: n.name || '', from: n.from, token: '…' + n.token.slice(-4), lastIn: n.lastIn || 0, error: n.error || '', ...(n.id === 'd360' && { sent: n.sent || 0, max: D360_MAX }) }));
+export const list = () => [...numbers.values()].map((n) => ({ id: n.id, cafe: n.cafe, phone: n.phone || '', name: n.name || '', from: n.from, token: '…' + n.token.slice(-4), lastIn: n.lastIn || 0, error: n.error || '', ...(SANDBOX.has(n.id) && { sent: n.sent || 0, max: n.id === 'd360' ? D360_MAX : VONAGE_MAX }), ...(n.id === 'vonage' && { hook: `/webhook?key=${n.hook}` }) }));
 
 const WHY_FAIL = { 190: 'Токен неверный или истёк. Временный токен Meta живёт недолго: создайте новый и подключите номер ещё раз.', 100: 'Meta не нашла такой Phone number ID или у токена нет к нему доступа.', 10: 'У токена нет прав whatsapp_business_messaging.', 200: 'У токена нет прав whatsapp_business_messaging.', 131030: 'Номер гостя не добавлен в список получателей тестового номера (API Setup → To).', 131047: 'Прошло больше 24 часов с последнего сообщения гостя, WhatsApp не разрешает ответить.' };
 const explain = (code, status) => WHY_FAIL[code] || `Meta вернула ошибку ${code || status}.`;
@@ -73,6 +75,20 @@ export async function connect360({ token, cafe }, origin) {
   const again = old?.token === token, n = { id: 'd360', token, hook, cafe: cafe || null, phone: '+55 11 4673-3492', name: 'песочница 360dialog', from: 'panel', sent: again ? old.sent : 0, plain: again ? old.plain : false, lastIn: again ? old.lastIn : 0, error: '' };
   numbers.set('d360', n); await save(); await mark(n);
 }
+// Песочница Vonage: ключ и секрет из кабинета, адрес для сообщений человек вставляет на странице песочницы сам
+export async function connectVonage({ key, secret, phone, cafe }, origin) {
+  key = String(key || '').trim(); secret = String(secret || '').trim(); phone = String(phone || '').replace(/\D/g, '');
+  if (!/^[\w-]{6,40}$/.test(key)) throw new Error('API key это 8 букв и цифр с главной страницы кабинета Vonage.');
+  if (!/^[\x21-\x7e]{8,100}$/.test(secret)) throw new Error('Вставьте API secret целиком, без пробелов.');
+  if (!/^\d{10,15}$/.test(phone)) throw new Error('Номер песочницы написан на странице Messages Sandbox, только цифры.');
+  if (!origin.startsWith('https://')) throw new Error('Откройте панель на сайте с https: на localhost сообщения из WhatsApp не придут.');
+  const token = Buffer.from(`${key}:${secret}`).toString('base64'); let res;
+  try { res = await fetch(`https://api.nexmo.com/accounts/${key}/secrets`, { signal: AbortSignal.timeout(10000), headers: { authorization: 'Basic ' + token } }); } catch { throw new Error('Не удалось связаться с Vonage. Повторите через минуту.'); }
+  if (!res.ok) throw new Error([401, 403].includes(res.status) ? 'Vonage не приняла API key или API secret. Скопируйте оба ещё раз.' : `Vonage вернула ошибку ${res.status}. Повторите через минуту.`);
+  const old = numbers.get('vonage'), again = old?.token === token;
+  const n = { id: 'vonage', token, hook: old?.hook || randomBytes(18).toString('hex'), cafe: cafe || null, phone: '+' + phone, name: 'песочница Vonage', from: 'panel', sent: again ? old.sent : 0, plain: false, lastIn: again ? old.lastIn : 0, error: '' };
+  numbers.set('vonage', n); await save(); await mark(n);
+}
 export async function disconnect(id) { if (numbers.get(id)?.from !== 'panel') return false; numbers.delete(id); await save(); return true; }
 
 const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y); };
@@ -84,9 +100,16 @@ export function verify(query) {
 export function signed(raw, headers, query) {
   const got = headers['x-hub-signature-256'];
   if (got) return [...numbers.values()].filter((n) => n.secret && same(got, 'sha256=' + createHmac('sha256', n.secret).update(raw).digest('hex'))).map((n) => n.id);
-  const d = numbers.get('d360'); return d?.hook && same(query.get('key') || '', d.hook) ? ['d360'] : [];
+  return [...SANDBOX].filter((id) => { const d = numbers.get(id); return d?.hook && same(query.get('key') || '', d.hook); });
+}
+// Vonage присылает одно сообщение без вложенности; статусы доставки приходят без message_type, их пропускаем
+function fromVonage(b) {
+  if (b.channel !== 'whatsapp' || typeof b.message_type !== 'string' || !b.message_uuid || !/^\d{6,20}$/.test(String(b.from || ''))) return [];
+  const id = String(b.reply?.id || ''), n = numbers.get('vonage'); if (n) n.lastIn = Date.now();
+  return [{ id: String(b.message_uuid), from: String(b.from), number: 'vonage', pick: /^dish:MK\d+$/.test(id) ? id.slice(5) : null, text: typeof b.text === 'string' ? b.text : b.reply?.title ?? b.button?.text ?? null, type: b.message_type, audio: b.message_type === 'audio' ? 'vonage' : null }];
 }
 export function incoming(body, allowed) {
+  if (allowed.includes('vonage')) return fromVonage(body);
   const values = body.entry ? body.entry.flatMap((e) => (e.changes || []).map((c) => c.value || {})) : [body];
   return values.flatMap((v) => {
     const own = allowed.includes('d360') ? 'd360' : v.metadata?.phone_number_id || (allowed.length === 1 ? allowed[0] : null);
@@ -98,7 +121,7 @@ export function incoming(body, allowed) {
     text: m.text?.body ?? m.interactive?.list_reply?.title ?? m.interactive?.button_reply?.title ?? m.button?.text ?? null, type: m.type, audio: m.audio?.id || m.voice?.id || null,
   })).filter((m) => m.id && m.from).map((m) => { const n = numbers.get(m.number); if (n) n.lastIn = Date.now(); return m; });
 }
-export async function noVoice360() { const n = numbers.get('d360'); n.error = 'Пришло голосовое, но песочница не отдаёт аудиофайлы. Пишите текстом, голос работает в веб-чате и с номером Meta.'; await mark(n); }
+export async function noVoice(id) { const n = numbers.get(id); n.error = 'Пришло голосовое, но песочница не отдаёт аудиофайлы. Пишите текстом, голос работает в веб-чате и с номером Meta.'; await mark(n); }
 // Голосовое: Meta сначала даёт ссылку, по ней файл
 export async function media(number, id) {
   const n = numbers.get(number); if (!n || !/^[\w.-]{1,200}$/.test(id)) return null;
@@ -152,9 +175,20 @@ async function send360(n, to, reply) {
   }
   n.retry = false; await mark(n); return false;
 }
+async function sendVonage(n, to, reply) {
+  for (const plain of n.plain ? [true] : [false, true]) {
+    const p = compact(to, reply, plain), text = p.type === 'text'; n.sent = (n.sent || 0) + 1;
+    const r = await fetch(VONAGE, { method: 'POST', signal: AbortSignal.timeout(10000), headers: { authorization: 'Basic ' + n.token, 'content-type': 'application/json' }, body: JSON.stringify({ from: phoneOf('vonage'), to, channel: 'whatsapp', ...(text ? { message_type: 'text', text: p.text.body } : { message_type: 'custom', custom: { type: 'interactive', interactive: p.interactive } }) }) });
+    if (r.ok) { n.error = ''; await mark(n); return true; }
+    n.error = { 401: 'Vonage не приняла ключ. Подключите песочницу заново.', 403: 'Этот телефон не добавлен в песочницу Vonage. Отправьте код со страницы Messages Sandbox.', 429: 'Vonage просит подождать: одно сообщение в секунду и не больше 100 в месяц.' }[r.status] || `Vonage вернула ошибку ${r.status}.`;
+    console.error('Vonage', r.status); if ([401, 403, 429].includes(r.status) || r.status >= 500 || text) break; // иначе кнопки не приняты: повторяем простым текстом
+  }
+  await mark(n); return false;
+}
 export async function send(number, to, reply) {
   const n = numbers.get(number); if (!n) return false;
   if (n.id === 'd360') return send360(n, to, reply);
+  if (n.id === 'vonage') return sendVonage(n, to, reply);
   for (const p of payloads(to, reply)) {
     const r = await fetch(`${GRAPH}${n.id}/messages`, { method: 'POST', signal: AbortSignal.timeout(10000), headers: { 'content-type': 'application/json', authorization: `Bearer ${n.token}` }, body: JSON.stringify(p) });
     if (!r.ok) { const e = await r.json().catch(() => ({})); n.error = explain(e.error?.code, r.status); console.error('WhatsApp', r.status, n.error); await mark(n); return false; }

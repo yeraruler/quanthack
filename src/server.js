@@ -169,7 +169,7 @@ export const server = createServer(async (req, res) => {
         if (!(await db.once(m.id))) return;
         if (limited('w' + m.from, 60)) return;
         let r, text = m.text, voice = false;
-        if (!text && m.audio && m.number === 'd360') return wa.noVoice360(); // файл не получить, а ответ потратил бы сообщение из лимита
+        if (!text && m.audio && wa.SANDBOX.has(m.number)) return wa.noVoice(m.number); // файл не получить, а ответ потратил бы сообщение из лимита
         if (!text && m.audio) { const a = await wa.media(m.number, m.audio).catch(() => null); text = a && await transcribe(a.data, a.type); voice = true; if (!/[\p{L}\d]/u.test(text || '')) text = null; }
         if (text) { r = await reply(`wa:${m.number}:${m.from}`, 'whatsapp', text, m.pick && Object.hasOwn(BY_ID, m.pick) ? { id: m.pick } : undefined, voice); withMenu(r, String(req.headers.host || '')); if (voice) r.text = `«${text}»\n\n${r.text}`; }
         else if (voice) r = { text: 'Не удалось разобрать голосовое. Напишите, пожалуйста, текстом.\nДауыстық хабарды түсіне алмадым, мәтінмен жазыңызшы.\nI could not make out the voice message, please type it.', buttons: [] };
@@ -196,7 +196,8 @@ export const server = createServer(async (req, res) => {
       if (path === '/api/admin/whatsapp' && req.method === 'POST') { // подключить номер
         const b = await body(req, 8192); if (b.cafe && !RESTAURANTS.some((r) => r.name === b.cafe)) return json(res, 400, { error: 'Такого ресторана нет в базе.' });
         const local = /^(localhost|127\.)/.test(req.headers.host || '');
-        try { if (b.kind === 'd360') await wa.connect360(b, `${local ? 'http' : 'https'}://${req.headers.host}`); else await wa.connect(b); } catch (e) { return json(res, 400, { error: e.message }); }
+        const origin = `${local ? 'http' : 'https'}://${req.headers.host}`;
+        try { if (b.kind === 'd360') await wa.connect360(b, origin); else if (b.kind === 'vonage') await wa.connectVonage(b, origin); else await wa.connect(b); } catch (e) { return json(res, 400, { error: e.message }); }
         return json(res, 200, { ok: true });
       }
       if (path === '/api/admin/whatsapp/remove' && req.method === 'POST') { const b = await body(req, 1024); return (await wa.disconnect(String(b.id))) ? json(res, 200, { ok: true }) : json(res, 400, { error: 'Номер из настроек сервера отключается в .env.' }); }
