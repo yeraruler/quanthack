@@ -48,7 +48,7 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
   let swap = null;
   if (act && act.qty == null && !act.add && s.step !== 'placed') { // вариант из окна заменяет предыдущий, количество сохраняется
     const old = s.choice?.includes(act.id) && allowed(BY_ID[act.id], s.prefs) && s.cart.find((x) => s.choice.includes(x.id));
-    if (old && old.id !== act.id) { swap = old.qty; s.cart = s.cart.filter((x) => x !== old); }
+    if (old && old.id !== act.id) { swap = BY_ID[act.id].kind === 'company' ? 1 : old.qty; s.cart = s.cart.filter((x) => x !== old); }
   }
   const p = parsed || (act ? picked(BY_ID[act.id], swap) : parse(text, { await: s.await }));
   let cards = null;
@@ -75,7 +75,7 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
   };
   const window_ = (head, list, mode = 'add') => { if (list.length > 1) s.more = [...new Set(list.map((m) => m.id))].slice(0, 24); const ids = [...new Set(list.map((m) => m.id))].slice(0, 12); if (ids.length > 1) cards = { title: head, ids, mode }; return !!cards; };
   // то же блюдо в других видах: сначала из того же ресторана, закрытые сейчас в конце
-  const variants = (x, it) => [it, ...x.items.filter((m) => m !== it && allowed(m, q)).sort((a, b) => (b.restaurant === it.restaurant) - (a.restaurant === it.restaurant) || servable(b.restaurant, qNow(), now) - servable(a.restaurant, qNow(), now) || a.price - b.price)];
+  const variants = (x, it) => [it, ...x.items.filter((m) => m !== it && allowed(m, q) && !(q.budget && m.price > q.budget && it.price <= q.budget)).sort((a, b) => (b.restaurant === it.restaurant) - (a.restaurant === it.restaurant) || servable(b.restaurant, qNow(), now) - servable(a.restaurant, qNow(), now) || a.price - b.price)];
   const qNow = () => ({ ...q, t: d.t, type: d.type, shown: new Set(s.shown) });
   store?.stat('messages');
 

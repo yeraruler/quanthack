@@ -37,3 +37,8 @@ test('чужая корзина и выдуманные блюда недост�
 });
 test('фраза «готово» и страница', () => { for (const x of ['Готово!', 'дайын', ...Object.values(MENU_DONE)]) assert.ok(isMenuDone(x)); assert.ok(!isMenuDone('Хочу готовое'));
   const js = readFileSync(new URL('../public/assets/menu.js', import.meta.url), 'utf8'), icons = readFileSync(new URL('../public/assets/icons.svg', import.meta.url), 'utf8'); for (const [, i] of js.matchAll(/icon\('([a-z-]+)'/g)) assert.ok(icons.includes(`id="${i}"`), i); });
+test('в вариантах нет блюд дороже бюджета, блюдо на компанию берём одно', async () => {
+  const { newSession, handle } = await import('../src/dialog.js'), khan = Object.values(BY_ID).find((m) => m.name === 'Хан-плов');
+  const a = newSession('b1'), x = handle(a, 'Хочу плов, нас двое, до 12 000 ₸', { now: 1100 }); assert.ok(x.cards.ids.length > 1); assert.ok(x.cards.ids.every((id) => BY_ID[id].price <= 12000));
+  const b = newSession('b2'), y = handle(b, 'Хочу плов, нас двое', { now: 1100 }); assert.ok(y.cards.ids.includes(khan.id)); handle(b, khan.name, { now: 1100, act: { id: khan.id } }); assert.deepEqual(b.cart, [{ id: khan.id, qty: 1 }]);
+});
