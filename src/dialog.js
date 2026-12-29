@@ -744,7 +744,7 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
         it = fit.sort((a, b) => rank(b) - rank(a) || b.price - a.price)[0] || it;
       }
       if (qty > MAXQ) { store?.request({ user: s.mask, type: 'большой заказ', text: `${nameRu(it)} × ${qty}` }); notes.push(L(`${qty} порций сразу оформить не могу, передал запрос оператору. Сам могу до ${MAXQ}: ${nm(it)} по ${money(it.price)}.`, `${qty} порцияны бірден рәсімдей алмаймын, операторға жеткіздім. Өзім ${MAXQ} порцияға дейін: ${nm(it)}, ${money(it.price)}.`), L(`Оформить ${MAXQ} порций?`, `${MAXQ} порция рәсімдейін бе?`)); s.sub = { k: 'add', id: it.id, qty: MAXQ }; continue; }
-      add.push({ id: it.id, qty, set: !!x.qty && p.op !== 'add' });
+      add.push({ id: it.id, qty, set: (!!x.qty || !!p.people) && p.op !== 'add' });
       log('queries', fam ? fam.ru : nameRu(it));
       const others = pool.filter((m) => m !== it && !['combo'].includes(m.kind) && m.restaurant === it.restaurant && !(m.kind === 'company' && n < 4)).slice(0, 3);
       const elsewhere = x.rest ? [] : x.items.filter((m) => m.restaurant !== it.restaurant && allowed(m, q) && servable(m.restaurant, qNow(), now) && !['combo', 'company'].includes(m.kind) && (m.restaurant !== others[0]?.restaurant)).filter((m, i, a) => a.findIndex((y) => y.restaurant === m.restaurant) === i).slice(0, 2);
@@ -767,7 +767,7 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
     for (const r of new Set(add.map((x) => BY_ID[x.id].restaurant))) if (!servable(r, qNow(), now)) { const t = nearest(r, d.type || 'delivery', now, d.t || now); const asked = d.req && !d.req.asap && d.req.h != null; s.saidT = t; notes.push(noCourier(r, t) || L(`${r} ${isOpen(r, now) ? 'сегодня уже не успеет' : 'сейчас закрыт'} (работает ${hoursText(r)}). Возьму как предзаказ, ближайшее время: ${when(t, now)}.`, `${r} ${isOpen(r, now) ? 'бүгін үлгермейді' : 'қазір жабық'} (${hoursText(r)}). Алдын ала тапсырыс, ең жақын уақыт: ${when(t, now, 'kz')}.`)); d.req = asked ? null : { asap: true }; d.t = asked ? t : null; /* назвали «завтра к 11:00», значит в заказе будет именно оно */ } else { const x = timeIntro(r) || lateNote(r); if (x) notes.push(x); }
     s.sub = null;
     let cart = base.map((x) => ({ ...x }));
-    for (const x of add) { const ex = cart.find((c) => c.id === x.id); if (ex) ex.qty = x.set ? x.qty : ex.qty + x.qty; else cart.push({ id: x.id, qty: x.qty }); }
+    for (const x of add) { const ex = cart.find((c) => c.id === x.id); if (ex) ex.qty = x.set ? x.qty : p.op === 'add' || p.picked ? ex.qty + x.qty : Math.max(ex.qty, x.qty); /* повторили то же блюдо: это уточнение, а не ещё одна порция */ else cart.push({ id: x.id, qty: x.qty }); }
     if (cart.some((x) => x.qty > MAXQ)) { cart = cart.map((x) => ({ ...x, qty: Math.min(x.qty, MAXQ) })); notes.push(L(`Больше ${MAXQ} порций одной позиции оформляет оператор.`, `Бір позициядан ${MAXQ} порциядан артығын оператор рәсімдейді.`)); }
     s.cart = cart; s.auto = false; if (!adding) s.upsold = drinkTold; // напиток уже предложили, второй раз не навязываем
     if (p.greet && !out.length) say('Здравствуйте!', 'Сәлеметсіз бе!');
