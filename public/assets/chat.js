@@ -72,7 +72,12 @@ async function zoom(p, name, host) {
   viewer.on('destroy', () => { viewer = null; }); viewer.init();
 }
 const REST = { "Taksim Fast Food": "tild3462-3265-4635-b863-653439343636/_.jpg", "Wok Point": "tild6361-6633-4536-b664-326130393963/23efce4eb6f5b08e5a61.png", "Friday": "tild6561-3632-4636-b639-363962623131/___2.png", "NAN Cakes&Bakes": "tild3161-6331-4262-b735-653461313565/0f2368e90142d3eb17ce.jpg", "AFSONA": "tild6630-6238-4634-a362-376633376136/4a681a2b190fdd64ac66.jpg", "Afsona Family": "tila3531-6333-4864-b063-346531373030/___-_2026-11-23T1448.png", "Sarqyt": "tild3066-6363-4438-a165-633236613138/aa3ea8e4-6360-4547-8.png", "Traveler's Coffee": "tild6266-3364-4931-b530-396161613632/1af808ca4e700beada97.png" };
-const badge = (name, size = 'w-12 h-12', w = 48) => pic(REST[name], w * 1.4, size + ' rounded-xl');
+// логотипы ресторанов; у AFSONA логотипа пока нет, там фото её блюда
+const LOGO = { 'Taksim Fast Food': 'taksim', 'Wok Point': 'wok-point', Friday: 'friday', 'NAN Cakes&Bakes': 'nan', 'Afsona Family': 'afsona-family', Sarqyt: 'sarqyt', "Traveler's Coffee": 'travelers' };
+function badge(name, size = 'w-12 h-12', w = 48) {
+  if (!LOGO[name]) return pic(REST[name], w * 1.4, size + ' rounded-full');
+  const i = el('img', 'logo flex-none rounded-full ' + size); i.src = `/assets/logo/${LOGO[name]}.webp`; i.alt = ''; i.width = i.height = w; i.decoding = 'async'; return i;
+}
 
 let rests = [];
 let S = { id: mk(), h: [], q: [], cart: null }, busy = false;
@@ -307,10 +312,11 @@ function hello() {
   const f = $('f'), typing = document.activeElement === $('t'), first = !home();
   const at = first ? 0 : log.scrollTop; tale?.stop(); tale = null;
   S = { id: mk(), h: [], q: [], cart: null, lang: S.lang }; document.body.classList.add('home'); labels(); cart(null); save(); const l = L();
-  const slot = el('div', 'slot'), lane = el('div', 'lane', ...rests.map((r) => button('rest', () => openPlace(r), el('span', 'block relative', pic(REST[r.name], 300), el('span', 'hours' + (r.open ? '' : ' shut'), icon('clock', 'i w-4! h-4!'), r.open ? r.hours : t('closed'))), el('span', 'block p-4', el('b', 'block text-lg leading-tight', r.name), el('span', 'block text-[15px] mt-1 text-mut line-clamp-2', r.about[l])))));
+  const slot = el('div', 'slot'), lane = el('div', 'lane', ...rests.map((r) => button('rest', () => openPlace(r), el('span', 'block relative', pic(REST[r.name], 300), el('span', 'hours' + (r.open ? '' : ' shut'), icon('clock', 'i w-4! h-4!'), r.open ? r.hours : t('closed'))), el('span', 'flex gap-3 p-4', badge(r.name, 'w-14 h-14', 56), el('span', 'block min-w-0', el('b', 'block text-lg leading-tight', r.name), el('span', 'block text-[15px] mt-1 text-mut line-clamp-2', r.about[l]))))));
   const view = el('div', 'emb', lane), prev = button('arrow', () => e.scrollPrev(), icon('chevron-left')), next = button('arrow', () => e.scrollNext(), icon('chevron-right')); prev.setAttribute('aria-label', t('back')); next.setAttribute('aria-label', t('next'));
   const hero = el('div', 'banner', el('div', 'say', el('h2', '', greet()), el('p', 'text-pretty', t('intro')), el('h3', 'ask-t', t('title')), slot, el('div', 'asks', ...CHIPS.map(([i, ...n]) => button('ask', () => send(n[l]), icon(i, 'i w-4.5! h-4.5!'), n[l].replace(/(\d|до|to|на) (?=\d|₸)/g, '$1\u00a0'))))), $('intro').open ? null : guide);
-  const h = el('section', 'w-full', hero, el('div', 'tale'),
+  const crew = rests.length > 0 && el('nav', 'crew', ...rests.map((r) => button('', () => openPlace(r), badge(r.name, '', 88), el('span', '', r.name)))); if (crew) crew.setAttribute('aria-label', t('rests'));
+  const h = el('section', 'w-full', hero, crew, el('div', 'tale'),
     el('h3', 'part', t('cats')), el('div', 'cats', ...CRAVE.map(([p, ...n]) => button('crave group', () => send(want(n[l])), el('span', 'block overflow-hidden rounded-3xl mb-2', pic(p, 170, 'w-full aspect-square group-hover:scale-105 transition-transform duration-300')), n[l]))),
     rests.length > 0 && el('div', 'flex items-center gap-3', el('h3', 'part', t('rests')), el('span', 'text-mut mt-6', t('openOf').replace('#', rests.filter((r) => r.open).length)), el('div', 'flex gap-2 ml-auto mt-6 max-sm:hidden', prev, next)), rests.length > 0 && view,
     el('div', 'tail'), el('p', 'text-[14px] text-mut mt-6', t('proto')));

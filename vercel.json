@@ -16,6 +16,7 @@
     ] },
     { "source": "/assets/hero(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400" }] },
     { "source": "/assets/scene/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }] },
+    { "source": "/assets/logo/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }] },
     { "source": "/assets/cut/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }] },
     { "source": "/assets/(.*).woff2", "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }] }
   ]

@@ -88,7 +88,7 @@ export const server = createServer(async (req, res) => {
   res.setHeader('x-content-type-options', 'nosniff'); res.setHeader('referrer-policy', 'no-referrer');
   try {
     if (req.method === 'GET' && PAGES[path]) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://thb.tildacdn.pro; frame-ancestors 'none'" }); return res.end(PAGES[path]); }
-    if (req.method === 'GET' && /^\/assets\/(cut|scene)\/[a-z0-9-]+\.webp$/i.test(path)) { let b; try { b = readFileSync(new URL('../public' + path, import.meta.url)); } catch { return json(res, 404, { error: 'not found' }); } res.writeHead(200, { 'content-type': 'image/webp', 'cache-control': 'public, max-age=604800' }); return res.end(b); }
+    if (req.method === 'GET' && /^\/assets\/(cut|scene|logo)\/[a-z0-9-]+\.webp$/i.test(path)) { let b; try { b = readFileSync(new URL('../public' + path, import.meta.url)); } catch { return json(res, 404, { error: 'not found' }); } res.writeHead(200, { 'content-type': 'image/webp', 'cache-control': 'public, max-age=604800' }); return res.end(b); }
     if (req.method === 'GET' && ASSETS[path]) { res.writeHead(200, { 'content-type': ASSETS[path][1], 'cache-control': /\.(woff2|bin)$/.test(path) ? 'public, max-age=86400' : 'no-cache' }); return res.end(ASSETS[path][0]); }
     if (path === '/health') return json(res, 200, { ok: true, storage: redisOn ? 'redis' : 'memory', whatsapp: wa.waOn(), voice: voiceOn, llm: llmOn, model: llmStats });
 
