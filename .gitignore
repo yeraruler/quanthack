@@ -6,4 +6,3 @@ var/
 *.log
 __pycache__/
 .vercel/
-video/
