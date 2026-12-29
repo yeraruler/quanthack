@@ -29,3 +29,14 @@ test('английский ответ без русских вкраплений
   const { english } = H; for (const x of ['burger', 'coffee', 'kazakh food for 5, 25000', 'something under 5000 for two, not spicy']) { const a = talk(x), b = talk(x, 'something else'), c = talk(x, 'more expensive'); for (const y of [a, b, c]) { assert.equal(y.s.lang, 'en', x); english(y.t); } }
 });
 test('бесплатная доставка: про цену курьера не говорим', () => { const f = (q) => talk(q, 'оформить', 'без добавок', 'доставка', 'ул. Тестовая 1', 'по городу', 'к 18:00', 'карта', 'да').t; assert.doesNotMatch(f('3 плова'), /курьера/); assert.match(f('1 плов'), /курьера/); });
+test('блюда нет, но назван настоящий ресторан: честно говорим и предлагаем замену', () => {
+  for (const x of ['хочу фуа-гра из Friday', 'фуа-гра из Friday', 'foie gras from Friday', 'капибара в Sarqyt']) { const { r } = talk(x); assert.match(r.text, /не нашёл|did not find/, x); assert.match(r.text, /₸/, x); }
+  const { t } = talk('хочу равиоли из Wok Point'); assert.match(t, /«равиоли»/); for (const x of ['что вкусного в Friday', 'что посоветуете из Sarqyt', 'заказ из Friday', 'хочу поесть в Friday']) assert.doesNotMatch(talk(x).t, /не нашёл|Не понял/, x);
+});
+test('настроение понимаем как пожелание', () => {
+  assert.match(talk('хочу что-нибудь согревающее').t, /суп/); assert.match(talk('романтический ужин до 20000').t, /ужина вдвоём[\s\S]*2 человека/); assert.match(talk('грустно, хочу порадовать себя').t, /сладкое/); assert.match(talk('подари мне плов').t, /Скидку сделать не могу/);
+});
+test('время, когда закрыто: называем часы и сохраняем обещанное время', () => {
+  const a = talk('донер в 3 часа ночи'); assert.match(a.t, /К 03:00 не получится.*завтра к 11:00/s); const b = talk('донер в 3 часа ночи', 'оформить', 'без добавок', 'доставка', 'ул. Тестовая 1, по городу', 'карта'); assert.match(b.t, /Время: завтра к 11:00/);
+  const c = talk('азиатское на двоих к 3 часам ночи, до 8000', 'оформить', 'без добавок', 'доставка', 'ул. Тестовая 1, по городу', 'карта'); assert.match(c.t, /Время: завтра к 11:00/);
+});
