@@ -316,11 +316,11 @@ function hello() {
   const view = el('div', 'emb', lane), prev = button('arrow', () => e.scrollPrev(), icon('chevron-left')), next = button('arrow', () => e.scrollNext(), icon('chevron-right')); prev.setAttribute('aria-label', t('back')); next.setAttribute('aria-label', t('next'));
   const hero = el('div', 'banner', el('div', 'say', el('h2', '', greet()), el('p', 'text-pretty', t('intro')), el('h3', 'ask-t', t('title')), slot, el('div', 'asks', ...CHIPS.map(([i, ...n]) => button('ask', () => send(n[l]), icon(i, 'i w-4.5! h-4.5!'), n[l].replace(/(\d|до|to|на) (?=\d|₸)/g, '$1\u00a0'))))), $('intro').open ? null : guide);
   const crew = rests.length > 0 && el('nav', 'crew', ...rests.map((r) => button('', () => openPlace(r), badge(r.name, '', 88), el('span', '', r.name)))); if (crew) crew.setAttribute('aria-label', t('rests'));
-  const signin = el('a', 'btn-line', t('signin')); signin.href = '/login'; signin.rel = 'nofollow';
+  const signin = el('a', 'btn-line', t('signin')); signin.href = '/login'; signin.rel = 'nofollow'; const inWa = el('a', 'btn-line', 'WhatsApp'); inWa.href = '/whatsapp';
   const h = el('section', 'w-full', hero, crew, el('div', 'tale'),
     el('h3', 'part', t('cats')), el('div', 'cats', ...CRAVE.map(([p, ...n]) => button('crave group', () => send(want(n[l])), el('span', 'block overflow-hidden rounded-3xl mb-2', pic(p, 170, 'w-full aspect-square group-hover:scale-105 transition-transform duration-300')), n[l]))),
     rests.length > 0 && el('div', 'flex items-center gap-3', el('h3', 'part', t('rests')), el('span', 'text-mut mt-6', t('openOf').replace('#', rests.filter((r) => r.open).length)), el('div', 'flex gap-2 ml-auto mt-6 max-sm:hidden', prev, next)), rests.length > 0 && view,
-    el('div', 'tail'), el('div', 'flex flex-wrap items-center justify-between gap-x-6 gap-y-2 mt-6', el('p', 'text-[14px] text-mut max-w-[70ch]', t('proto')), signin));
+    el('div', 'tail'), el('div', 'flex flex-wrap items-center justify-between gap-x-6 gap-y-2 mt-6', el('p', 'text-[14px] text-mut max-w-[70ch]', t('proto')), el('div', 'flex gap-2', inWa, signin)));
   h.id = 'hello'; log.replaceChildren(h); slot.append(f); if ($('rec')) f.after($('rec')); if (typing) $('t').focus({ preventScroll: true }); log.scrollTop = at;
   if (first && !calm.matches) lib.animate([...hero.firstChild.children], { opacity: [0, 1], transform: ['translateY(18px)', 'none'] }, { duration: 0.6, delay: lib.stagger(0.08), ease: 'easeOut' });
   if (!rests.length) return;

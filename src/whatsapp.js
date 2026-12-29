@@ -91,6 +91,7 @@ export async function connectVonage({ key, secret, phone, cafe }, origin) {
   const n = { id: 'vonage', token, hook: old?.hook || randomBytes(18).toString('hex'), cafe: cafe || null, phone: '+' + phone, name: 'песочница Vonage', from: 'panel', sent: again ? old.sent : 0, plain: false, lastIn: again ? old.lastIn : 0, error: '' };
   numbers.set('vonage', n); await save(); await mark(n);
 }
+export const vonageReady = () => { const n = numbers.get('vonage'); return Boolean(n) && (n.sent || 0) < VONAGE_MAX; };
 export async function disconnect(id) { if (numbers.get(id)?.from !== 'panel') return false; numbers.delete(id); await save(); return true; }
 
 const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y); };

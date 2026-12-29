@@ -19,7 +19,7 @@ import { signIn, signOut, signedIn, sameSite, LOGIN, PASSWORD } from './auth.js'
 
 const PORT = Number(process.env.PORT || 3000);
 const page = (f) => readFileSync(new URL(`../public/${f}`, import.meta.url));
-const PAGES = { '/': page('index.html'), '/login': page('login.html') }, WA_MENU = page('menu.html');
+const PAGES = { '/': page('index.html'), '/login': page('login.html'), '/whatsapp': page('whatsapp.html') }, WA_MENU = page('menu.html');
 const PANEL = { '/panel': [page('../panel/index.html'), 'text/html; charset=utf-8'], '/panel/app.js': [page('../panel/app.js'), 'text/javascript; charset=utf-8'] }; // только после входа, в открытой папке этих файлов нет
 const SAFE = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url))).headers[0].headers.map((h) => [h.key.toLowerCase(), h.value]); // защитные заголовки одни и те же здесь и на Vercel
 const TYPES = { css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml', woff2: 'font/woff2', txt: 'text/plain; charset=utf-8', png: 'image/png', webp: 'image/webp', webmanifest: 'application/manifest+json' };
@@ -115,6 +115,8 @@ export const server = createServer(async (req, res) => {
 
     if (path === '/api/info') return json(res, 200, RESTAURANTS.map((r) => ({ name: r.name, about: [...WHY[r.name], toEn(WHY[r.name][0])], hours: hoursText(r.name), open: isOpen(r.name, nowMin()) })));
 
+    if (path === '/api/wa-info') { if (limited('wi' + ip(req), 60)) return json(res, 429, { error: 'limit' }); await wa.sync(); return json(res, 200, { ok: wa.vonageReady() }); } // отвечает ли сейчас тестовый номер
+
     if (path === '/api/tale') return json(res, 200, cardsView({ ids: ['MK073', 'MK085', 'MK244'] }, ['kz', 'en'].includes(url.searchParams.get('lang')) ? url.searchParams.get('lang') : 'ru').items); // блюда из сцен на главной, цены из базы
 
     if (path === '/api/menu') { // страница ресторана: адреса, часы и всё меню по разделам, цены из базы
@@ -168,6 +170,7 @@ export const server = createServer(async (req, res) => {
       await Promise.all(msgs.map(async (m) => {
         if (!(await db.once(m.id))) return;
         if (limited('w' + m.from, 60)) return;
+        if (m.number === 'vonage' && /^\s*join \w+ \w+\s*$/i.test(m.text || '')) return; // код входа в песочницу: на него отвечает сама Vonage
         let r, text = m.text, voice = false;
         if (!text && m.audio && wa.SANDBOX.has(m.number)) return wa.noVoice(m.number); // файл не получить, а ответ потратил бы сообщение из лимита
         if (!text && m.audio) { const a = await wa.media(m.number, m.audio).catch(() => null); text = a && await transcribe(a.data, a.type); voice = true; if (!/[\p{L}\d]/u.test(text || '')) text = null; }

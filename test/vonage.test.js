@@ -20,3 +20,8 @@ test('заказ целиком: список, нажатие, меню, нап�
 });
 test('статусы, повторы и голосовые не тратят лимит', async () => { const a = sent.length; await say({ status: 'delivered' }); await say({ message_type: 'audio', audio: { url: 'https://x' } }); assert.equal(sent.length, a); assert.match((await num()).error, /не отдаёт аудио/); n = 0; await say(text('повтор')); assert.equal(sent.length, a); n = 100; });
 test('кнопки не приняты: уходит текст; лимит виден в панели', async () => { bad = 422; let a = sent.length; await say(text('Хочу бургер'), '77000000001'); assert.deepEqual([sent.length - a, sent.at(-1).message_type], [2, 'text']); bad = 429; a = sent.length; await say(text('Хочу суп'), '77000000001'); assert.equal(sent.length - a, 1); assert.match((await num()).error, /100 в месяц/); });
+test('страница входа в WhatsApp и код песочницы', async () => {
+  const a = sent.length; await say(text('Join swab audio')); assert.equal(sent.length, a); assert.deepEqual(await (await real(base + '/api/wa-info')).json(), { ok: true });
+  const p = await (await real(base + '/whatsapp')).text(); assert.match(p, /wa\.me\/14157386102\?text=Join%20swab%20audio/); for (const [, u] of p.matchAll(/(?:href|src)="(\/assets\/[^"]+)"/g)) assert.equal((await real(base + u)).status, 200, u);
+  const js = await (await real(base + '/assets/whatsapp.js')).text(); for (const [, k] of p.matchAll(/data-t="(\w+)"/g)) assert.equal(js.split(' ' + k + ': ').length, 3, k);
+});
