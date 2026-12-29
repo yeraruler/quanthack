@@ -58,7 +58,7 @@ export const reply = (id, channel, text, act, voice) => lock('s:' + id, async ()
   if (!act) {
     parsed = parse(text, { await: s.await });
     // Модель зовём, только если разбор чего-то не понял. Адрес ей не отправляем.
-    const probe = llmOn && !s.await.includes('address') && !parsed.address && !parsed.injection && !parsed.phone && !parsed.card;
+    const probe = llmOn && !s.await.includes('address') && !parsed.address && !parsed.injection && !parsed.phone && !parsed.card && !(parsed.showAll && s.more?.length) && !(parsed.greet && text.trim().split(/\s+/).length <= 3);
     if (probe && (parsed.odd.length || handle(structuredClone(s), text, { parsed: structuredClone(parsed) }).unsure)) {
       const m = await understand(text);
       if (m?.kind === 'offtopic') off = !parsed.dishes.length && !parsed.cuisine && !parsed.restaurant && !parsed.budget && !parsed.people;

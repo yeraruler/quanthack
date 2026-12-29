@@ -24,3 +24,13 @@ test('сбой основной модели: запасная, затем пр�
   answer = () => [429]; assert.ok((await ask('чегось бырбырного')).text); await ask('чегось тыртырного'); assert.equal(seen.length, 0, 'после лимита делаем паузу');
 });
 test('телефон и карта наружу не уходят', async () => { answer = () => [200, { kind: 'order', text: '' }]; await ask('чегось фырфыр 8 701 123 45 67'); assert.doesNotMatch(JSON.stringify(seen), /701 123/); });
+test('живые запросы гостей: приветствие с ошибкой, «покажи все», кухня, которой нет', async () => {
+  answer = () => [200, { kind: 'offtopic', text: '' }];
+  const hi = await ask('Саламатсыз ба'); assert.equal(seen.length, 0); assert.match(hi.text, /MK Family/); assert.doesNotMatch(hi.text, /не помощник|көмектесе алмаймын/);
+  const id = 'web:showall'; await reply(id, 'web', 'какие есть суши'); seen.length = 0;
+  const all = await reply(id, 'web', 'Покажи все'); assert.equal(seen.length, 0); assert.ok(audit(all.text) >= 15); assert.match(all.text, /Канада/);
+  assert.match((await ask('Хочу швейцарскую кухню')).text, /швейцарской кухни в группе нет/);
+  assert.match((await ask('Швейцарская кухнядан бірдеңе бар ма?')).text, /мұндай ас мейрамханасы жоқ/);
+  assert.match((await ask('I want Swiss food')).text, /Swiss restaurant is not/);
+  assert.match((await ask('ташкентскую кухню на двоих, неострое, до 9000')).text, /AFSONA|Afsona Family/);
+});
