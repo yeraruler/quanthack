@@ -53,10 +53,15 @@ function record(store, s, before, text, parsed, r, act, voice) {
   if (store.data.requests[0] !== before.request) c.need = true;
 }
 
-export const reply = (id, channel, text, act, voice, lang) => lock('s:' + id, async () => { // сообщения одного гостя обрабатываем строго по очереди
+export const reply = (id, channel, text, act, voice, lang, requestId, langExplicit) => lock('s:' + id, async () => { // сообщения одного гостя обрабатываем строго по очереди
   let s = await db.session(id); const fresh = !s;
   if (fresh) { s = newSession(id, channel, channel === 'whatsapp' ? wa.cafeOf(id.split(':')[1]) : null); s.mask = Store.mask(id); if (['kz', 'en'].includes(lang)) s.lang = lang; } // язык, выбранный на входе; дальше решает язык фразы
-  s.last = Date.now();
+  const now = Date.now();
+  const recent = requestId && channel === 'web' ? (s.webReplies || []).filter(x => x.until > now) : null;
+  const cached = recent?.find(x => x.id === requestId);
+  if (cached) return cached.response;
+  const selected = langExplicit === true && ['ru', 'kz', 'en'].includes(lang) ? lang : undefined;
+  s.last = now;
   let parsed = null, off = false; const menu = !act && isMenuDone(text) && s.step !== 'placed' && (s.cart.length > 0 || Boolean(s.mt));
   if (menu) parsed = parse('', { await: [] });
   else if (!act) {
@@ -73,13 +78,17 @@ export const reply = (id, channel, text, act, voice, lang) => lock('s:' + id, as
   const r = await db.change(s.mask, (store) => {
     if (fresh) store.stat('dialogs');
     const before = { askedAddress: s.await.includes('address'), request: store.data.requests[0] };
-    const x = act ? handle(s, text, { store, act }) : handle(s, text, { store, parsed, offtopic: off, menu });
-    record(store, s, before, text, parsed, x, act, voice); return x;
+    const x = handle(s, text, { store, act, parsed, offtopic: off, menu, selected });
+    record(store, s, before, text, parsed, x, act, voice);
+    const response = { lang: s.lang, text: x.text, buttons: x.buttons, cards: cardsView(x.cards, s.lang), cart: channel === 'web' ? cartView(s) : undefined, order: x.order?.no };
+    // Ответ и переход диалога сохраняются вместе, до освобождения блокировки сессии.
+    if (recent) s.webReplies = [{ id: requestId, until: Date.now() + 600_000, response }, ...recent.slice(0, 7)];
+    return response;
   }, s);
   // ссылка нужна, пока гость выбирает; на адресе, оплате и подтверждении она мешает
   const pick = s.mt && (['idle', 'ask', 'offer'].includes(s.step) || s.pending?.k === 'upsell' || /меню|м[әа]з[іи]р|menu/i.test(text));
   if (pick) await db.put('wm:' + s.mt, id, 86400);
-  return { menu: pick ? s.mt : undefined, lang: s.lang, text: r.text, buttons: r.buttons, cards: cardsView(r.cards, s.lang), cart: channel === 'web' ? cartView(s) : undefined, order: r.order ? r.order.no : undefined };
+  return { ...r, menu: pick ? s.mt : undefined };
 });
 
 const toGuest = (id, r) => { const [, number, to] = id.split(':'); return wa.send(number, to, r).catch((e) => { console.error('WhatsApp', e.name); return false; }); }; // id: wa:<номер бота>:<номер гостя>
@@ -147,10 +156,11 @@ export const server = createServer(async (req, res) => {
     if (path === '/api/chat' && req.method === 'POST') {
       const b = await body(req, 8192);
       if (typeof b.id !== 'string' || !/^[a-z0-9-]{8,64}$/i.test(b.id) || typeof b.text !== 'string' || !b.text.trim()) return json(res, 400, { error: 'bad request' });
+      if (b.requestId !== undefined && (typeof b.requestId !== 'string' || !/^[a-z0-9_-]{1,64}$/i.test(b.requestId))) return json(res, 400, { error: 'bad requestId' });
       if (limited('c' + b.id, 60) || limited('i' + ip(req), 300)) return json(res, 429, { text: 'Слишком много сообщений подряд, подождите минуту.', buttons: [] });
       let act; // нажатие на карточку или количество: принимаем только блюдо из базы
       if (b.act != null) { const { id, qty, add } = b.act; if (typeof id !== 'string' || !Object.hasOwn(BY_ID, id) || (qty != null && !(Number.isInteger(qty) && qty >= 0 && qty <= 50))) return json(res, 400, { error: 'bad act' }); act = { id, ...(qty != null && { qty }), ...(add === true && { add }) }; }
-      return json(res, 200, await reply('web:' + b.id, 'web', act ? `${title(BY_ID[act.id])}${act.qty != null ? ` × ${act.qty}` : ''}` : b.text, act, false, b.lang));
+      return json(res, 200, await reply('web:' + b.id, 'web', act ? `${title(BY_ID[act.id])}${act.qty != null ? ` × ${act.qty}` : ''}` : b.text, act, false, b.lang, b.requestId, b.langExplicit));
     }
     if (path === '/api/voice' && req.method === 'POST') { // голосовое из веб-чата: распознаём и отвечаем как на обычный текст
       const id = url.searchParams.get('id') || '', type = String(req.headers['content-type'] || '');
@@ -211,23 +221,27 @@ export const server = createServer(async (req, res) => {
       if (path === '/api/admin/whatsapp/remove' && req.method === 'POST') { const b = await body(req, 1024); return (await wa.disconnect(String(b.id))) ? json(res, 200, { ok: true }) : json(res, 400, { error: 'Номер из настроек сервера отключается в .env.' }); }
       if (path === '/api/admin/status' && req.method === 'POST') {
         const b = await body(req, 1024), o = (await db.data()).orders.find((x) => x.no === b.no);
-        if (!o || !Object.hasOwn(STATUS, b.status)) return json(res, 400, { error: 'bad' });
+        if (!o || typeof b.status !== 'string' || !Object.hasOwn(STATUS, b.status)) return json(res, 400, { error: 'bad' });
         const id = await db.live(o.user), text = o.lang === 'en' ? `Order No. ${o.no} ${STATUS[b.status][2]}` : o.lang === 'kz' ? `№${o.no} тапсырыс: ${STATUS[b.status][1]}` : `Заказ №${o.no} ${STATUS[b.status][0]}`;
         // Проверка и запись в одном db.change под блокировкой данных.
         const result = await db.change(o.user, (store) => {
           const order = store.data.orders.find((x) => x.no === o.no);
           if (!order) return { error: 'Заказ недоступен' };
+          if (order.status === b.status) {
+            if (b.fee != null && order.confirmedFee !== b.fee) return { error: 'Тариф уже подтверждён' };
+            return {}; // повтор без уведомления
+          }
+          const next = { new: ['cooking', 'cancelled'], cooking: [order.type === 'delivery' ? 'sent' : 'done'], sent: ['done'] };
+          if (!next[order.status]?.includes(b.status)) return { error: 'Недопустимый переход статуса' };
           let message = text;
           if (order.limit != null && order.courier > 0 && b.status !== 'cancelled') {
-            if (order.status === 'cancelled') return { error: 'Заказ отменён' };
             if (order.confirmedFee == null) {
               if (b.status !== 'cooking' || !Number.isSafeInteger(b.fee) || b.fee < order.courier || order.total + b.fee > order.limit) {
                 return { error: 'Проверьте тариф и лимит. При превышении согласуйте новый заказ в чате.' };
               }
               order.confirmedFee = b.fee;
               message += ` · ${order.total + b.fee} ₸`;
-            } else if (b.status === 'cooking' || b.fee != null) {
-              if (order.status === b.status && order.confirmedFee === b.fee) return {}; // повтор без уведомления
+            } else if (b.fee != null) {
               return { error: 'Тариф уже подтверждён' };
             }
           }

@@ -204,14 +204,16 @@ export function recommend(q, now) {
 // Самый доступный честный вариант, когда бюджета не хватает
 export function cheapest(q, now) {
   const n = q.people || 1;
-  let pool = MENU.filter((m) => allowed(m, q) && ['main'].includes(m.kind) && m.servings === 1 && (m.weight_g || 0) >= 250 && servable(m.restaurant, q, now) && !m.conflict);
+  let pool = MENU.filter((m) => allowed(m, q) && m.kind === 'main' && m.servings === 1 && (m.weight_g || 0) >= 250 && servable(m.restaurant, q, now) && m.known && !m.conflict && !q.avoid?.includes(m.restaurant));
   if (q.restaurant) { const r = pool.filter((m) => m.restaurant === q.restaurant); if (r.length) pool = r; }
   if (!pool.length) return null;
-  pool.sort((a, b) => a.price - b.price);
-  const m = pool.find((x) => x.n === 23) || pool[0];
+  // У порога бесплатной доставки более дорогая еда иногда дешевле вместе с курьером.
+  const cost = m => estimate([{ id: m.id, qty: n }], q).minimum;
+  const byCost = (a, b) => cost(a) - cost(b) || a.price - b.price;
+  const m = pool.sort(byCost)[0];
   const B = q.budget ?? 0;
   if (m.price * n <= B) return { restaurant: m.restaurant, items: [{ id: m.id, qty: n }], total: m.price * n, fits: true };
-  const soft = MENU.filter((x) => allowed(x, q) && ['soup', 'breakfast', 'main'].includes(x.kind) && x.servings === 1 && (x.weight_g || 0) >= 200 && servable(x.restaurant, q, now) && x.price * n <= B && (!q.restaurant || x.restaurant === q.restaurant)).sort((a, b) => b.price - a.price)[0];
+  const soft = MENU.filter((x) => allowed(x, q) && ['soup', 'breakfast', 'main'].includes(x.kind) && x.servings === 1 && (x.weight_g || 0) >= 200 && servable(x.restaurant, q, now) && x.known && !x.conflict && !q.avoid?.includes(x.restaurant) && x.price * n <= B && (!q.restaurant || x.restaurant === q.restaurant)).sort(byCost)[0];
   if (soft) return { restaurant: soft.restaurant, items: [{ id: soft.id, qty: n }], total: soft.price * n, fits: true };
   return { restaurant: m.restaurant, items: [{ id: m.id, qty: n }], total: m.price * n, fits: false };
 }

@@ -173,9 +173,10 @@ function openPrefs() {
 $('prefsB').onclick = openPrefs;
 function show(x) { if (x.cards) windowOf(x.cards); else bubble(x.t, x.c, x.v); }
 function add(x) { S.h.push(x); save(); show(x); }
-function quick(list) {
+function quick(list, retry) {
+  S.retry = retry;
   document.querySelectorAll('.q').forEach((x) => x.remove()); S.q = list || []; save(); if (!S.q.length) return;
-  log.append(el('div', 'q flex flex-wrap gap-2', ...S.q.map((t, i) => button(i ? 'btn-line' : 'btn-main', () => send(t), t)))); down();
+  log.append(el('div', 'q flex flex-wrap gap-2', ...S.q.map((t, i) => button(i ? 'btn-line' : 'btn-main', () => send(t, undefined, undefined, retry), t)))); down();
 }
 
 // ---------- заказ ----------
@@ -223,14 +224,16 @@ function party() {
   const m = [...log.querySelectorAll('.m.ord')].at(-1); if (!m) return; const s = icon('check', 'i w-7! h-7! text-ok mb-1 block'); m.prepend(s); down();
   requestAnimationFrame(() => { const p = s.querySelector('use'); if (!calm.matches && p) lib.animate(s, { transform: ['scale(0)', 'scale(1.25)', 'scale(1)'] }, { duration: 0.5 }); });
 }
-async function send(text, act, audio) {
-  text = text.trim(); if (!text || busy) return; busy = true; sheet(false); leave(); quick(); let wait; if (audio) { bubble(text, 'u'); wait = log.lastChild; } else add({ t: text, c: 'u' });
+async function send(text, act, audio, retry) {
+  if (retry && retry.until <= Date.now()) { quick(); add({ t: t('error'), c: 'b' }); return; }
+  const msg = retry || { requestId: crypto.randomUUID?.() || mk(), lang: S.lang, langExplicit: !!S.langExplicit, until: Date.now() + 300_000 };
+  text = text.trim(); if (!text || busy) return; busy = true; if (!audio && !retry) S.langExplicit = false; sheet(false); leave(); quick(); let wait; if (audio) { bubble(text, 'u'); wait = log.lastChild; } else add({ t: text, c: 'u' });
   const w = thinking(); log.append(w); down();
   try {
-    const r = audio ? await fetch('/api/voice?id=' + S.id + '&lang=' + (S.lang || 'ru'), { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: audio }) : await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: S.id, lang: S.lang, text, act }) }); const j = await r.json(); w.remove(); wait?.remove();
+    const r = audio ? await fetch('/api/voice?id=' + S.id + '&lang=' + (S.lang || 'ru'), { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: audio }) : await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: S.id, lang: msg.lang, langExplicit: msg.langExplicit, requestId: msg.requestId, text, act }) }); const j = await r.json(); w.remove(); wait?.remove();
     if (audio) { if (j.heard) add({ t: j.heard, c: 'u', v: 1 }); else { add({ t: t(r.status === 422 ? 'unheard' : 'voiceDown'), c: 'b' }); busy = false; return; } }
-    if (j.cart) { if (S.lang !== j.cart.lang) { S.lang = j.cart.lang; labels(); } cart(j.cart); } add({ t: j.text || t('error'), c: j.order ? 'b ord' : 'b' }); if (j.cards) add({ cards: j.cards }); quick(j.buttons); toAnswer(); if (j.order) party();
-  } catch { w.remove(); wait?.remove(); add({ t: t('offline'), c: 'b' }); if (!act && !audio) quick([text]); }
+    if (j.cart) { if (!S.langExplicit && S.lang !== j.cart.lang) { S.lang = j.cart.lang; labels(); } cart(j.cart); } add({ t: j.text || t('error'), c: j.order ? 'b ord' : 'b' }); if (j.cards) add({ cards: j.cards }); quick(j.buttons); toAnswer(); if (j.order) party();
+  } catch { w.remove(); wait?.remove(); add({ t: t('offline'), c: 'b' }); if (!act && !audio) quick([text], msg); }
   busy = false; document.querySelectorAll('.d').forEach(mark); if (matchMedia('(min-width:1024px)').matches && !document.querySelector('dialog[open]')) $('t').focus({ preventScroll: true });
 }
 $('f').onsubmit = (e) => { e.preventDefault(); if (busy) return; const v = $('t').value; $('t').value = ''; send(v); };
@@ -341,7 +344,7 @@ function hello() {
 $('new').onclick = () => { if (!busy && !rec) hello(); };
 // подписи вокруг чата: язык меняется переключателем или сам, когда гость пишет на другом языке
 const place = (r, before) => button('row hover:bg-card!', () => { before?.(); openPlace(r); }, badge(r.name), el('div', 'min-w-0', el('b', 'block leading-snug', r.name), el('span', 'block text-[14px] leading-snug text-mut', r.about[L()].split(':')[0]), el('span', `block text-[14px] ${r.open ? 'text-mut' : 'text-bad font-semibold'}`, r.open ? r.hours : `${t('closed')}, ${r.hours}`)));
-function setLang(k) { S.lang = k; save(); if (S.h.length) { cart(S.cart); labels(); } else hello(); }
+function setLang(k) { S.lang = k; S.langExplicit = true; save(); if (S.h.length) { cart(S.cart); labels(); } else hello(); }
 function labels() {
   document.documentElement.lang = S.lang === 'kz' ? 'kk' : S.lang || 'ru'; $('newT').textContent = t('fresh'); $('rsT').textContent = $('placesT').textContent = t('rests'); $('prefsB').setAttribute('aria-label', t('prefs')); themes(); $('t').setAttribute('aria-label', t('message')); $('cart').setAttribute('aria-label', t('order')); $('t').placeholder = t(innerWidth < 480 ? 'hintS' : 'hint'); $('go').setAttribute('aria-label', t('send')); $('mic').setAttribute('aria-label', t('mic')); $('mic').title = t('mic');
   segment($('lang'), LANGS, S.lang || 'ru', setLang);
@@ -349,7 +352,7 @@ function labels() {
   $('rs').replaceChildren(...rests.map((r) => place(r)));
 }
 S.lang ||= /^en/i.test(navigator.language) ? 'en' : /^kk/i.test(navigator.language) ? 'kz' : 'ru';
-if (S.h.length) { labels(); cart(S.cart); S.h.forEach(show); quick(S.q); } else { hello(); let been = false; try { been = localStorage.mkIn === '1'; } catch { /* приватный режим */ } if (!been) intro(); }
+if (S.h.length) { labels(); cart(S.cart); S.h.forEach(show); quick(S.q, S.retry); } else { hello(); let been = false; try { been = localStorage.mkIn === '1'; } catch { /* приватный режим */ } if (!been) intro(); }
 fetch('/api/info').then((r) => r.json()).then((l) => { rests = l; if (S.h.length || busy || rec) labels(); else hello(); }).catch(() => {});
 setInterval(async () => { if (busy || document.hidden || !S.h.length) return; try { (await (await fetch('/api/events?id=' + S.id)).json()).forEach((t) => add({ t, c: 'b ev' })); } catch { /* нет сети */ } }, 4000);
 // Клавиатура на iPhone не меняет высоту страницы, а накрывает её: подгоняем высоту сами, чтобы поле ввода всегда было видно
