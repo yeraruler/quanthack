@@ -513,6 +513,10 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
     btn(['Позвать оператора', 'Операторды шақыру']);
     return done();
   }
+  if (p.invalidQty) {
+    say('Уточните блюда и количество. Заказ не изменён.', 'Тағам мен санын нақтылаңыз. Тапсырыс өзгерген жоқ.');
+    return done();
+  }
   if (p.light) q.light = true; if (p.hearty) q.hearty = true;
   if (p.avoid.length) { q.avoid = [...new Set([...(q.avoid || []), ...p.avoid])]; if (q.avoid.includes(q.restaurant)) q.restaurant = null; }
   if (s.home && !p.rests.length && !s.cart.length && !(q.avoid || []).includes(s.home)) { // номер отдельного кафе: сначала его меню, другие рестораны, если у него такого нет

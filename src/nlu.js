@@ -305,14 +305,14 @@ export function parse(raw0, ctx = {}) {
 
   // «қоса» относится к доставке, иначе нечёткий поиск находит «Кос табак».
   const source = norm(String(raw0).slice(0, 1000)).replace(/\s+/g, ' ');
-  const kzTotal = take(/жеткизу(?:ди|мен)?\s+(?:акысымен\s+бирге|коса|косканда|бирге)/g);
-  const ruTotal = /(?:включая|с учетом) (?:стоимост[ьи] )?(?:доставк|курьер)|(?:доставка|курьер) (?:включен|входит в бюджет)/.test(source);
+  const kzTotal = take(/жеткизу(?:ди|мен)?\s+(?:акысымен\s+бирге|(?:акысын\s+)?(?:коса(?:\s+алганда)?|косканда)|бирге)/g);
+  const ruTotal = /(?:включая|в том числе|с учетом) (?:стоимост[ьи] )?(?:доставк|курьер)|(?:доставка|курьер) (?:включен|входит в бюджет)|(?:на|за) все (?:уже )?с (?:доставкой|курьером)/.test(source);
   const enTotal = /including (?:the )?(?:delivery|courier|shipping)|with (?:the )?(?:delivery|courier|shipping) (?:fee|cost)|(?:delivery|courier|shipping)(?: fee| cost)? included/.test(source);
   // «Да, с доставкой» выбирает способ получения и не меняет прежний бюджет.
-  const withAmount = /(?:\d{3,}|\d+ ?(?:тенге|тг|₸|kzt|tenge)),? (?:(?:вместе )?с (?:доставкой|курьером)|жеткизумен|with delivery)/.test(source);
+  const withAmount = /(?:\d{3,}|\d+ ?(?:тенге|тг|₸|kzt|tenge)),? (?:(?:максимум )?(?:вместе |уже )?с (?:доставкой|курьером)|жеткизумен|(?:(?:total|all[ -]in) )?with delivery)/.test(source);
   if (kzTotal || ruTotal || withAmount || enTotal) {
     p.allIn = !/(?:на еду|на блюда|только блюда|без учета доставки|food only|excluding delivery|тек тагам)/.test(source);
-    if (p.allIn) take(/строго|включая|вместе с |с учетом|входит в бюджет|strictly|including|included/g);
+    if (p.allIn) take(/строго|включая|в том числе|вместе с |с учетом|входит в бюджет|strictly|including|included/g);
     p.exclusive = /strictly under|strictly below|строго меньше/.test(source);
   }
   // получение и зона
@@ -481,7 +481,7 @@ export function parse(raw0, ctx = {}) {
   if (p.severeAllergy || has('<аллерг')) p.allergy = true;
   if (p.allergy && !p.allergens.length) { const m = p.n.match(new RegExp(`([а-я]{4,}?)(?:га|ге|ка|ке)\\s+${allergyMarker}`)); if (m) p.allergens.push('x:' + stem(m[1])); }
   take(`<(?:без|кроме|уберите|убери|исключ[а-я]*|нельзя|запрещен[а-я]*|противопоказан[а-я]*|не\\s+(?:люблю|любит|любим|ем|ест|едим|едят|переношу|переносит|перевариваю|добавл[а-я]*|кладите))\\s+((?:${allIng})(?:\\s*${join}\\s*(?:без\\s+)?(?:${allIng}))*)~`, (m) => { addIng(p.exclude, m[1]); });
-  take(`<(${allIng})(?:\\s+${join}\\s+(?:${allIng}))*\\s+(?:не\\s+(?:ем|ест|едим|люблю|надо|нужно|кладите)|нельзя|жемеймин|жемейд[а-я]*|болмайды|болмасын|косылмасын|салман[а-я]*|емес)~`, (m) => { addIng(p.exclude, m[0]); });
+  take(`<(${allIng})(?:\\s+${join}\\s+(?:${allIng}))*\\s+(?:не\\s+(?:ем|ест|едим|люблю|надо|нужно|кладите)|(?:строго\\s+)?(?:нельзя|противопоказан[а-я]*|запрещен[а-я]*)|жемеймин|жемейд[а-я]*|болмайды|болмасын|косылмасын|салман[а-я]*|емес)~`, (m) => { addIng(p.exclude, m[0]); });
   take(/(пияз|сут|жангак|сарымсак|жумыртка|иримшик|кызанак|саныраукулак|балык|майонез)(?:сыз|сиз)/g, (m) => { addIng(p.exclude, m[1]); });
   take('<без\\s+([а-я]{4,})~', (m) => { if (/^(?:добав|допол)/.test(m[1])) return; /* «без добавок» это отказ, а не ингредиент */ if (STOP.has(m[1])) return false; p.unknownIng.push(m[1]); });
 
@@ -559,6 +559,7 @@ export function parse(raw0, ctx = {}) {
     if (qm) { const v = num(qm[1]); if (v > 0 && !(qm[1] === 'торт' && /торт/.test(c))) qty = v; }
     const d = findDish(c, rest);
     if (!d) continue;
+    if (d.items && qm && num(qm[1]) === 0) p.invalidQty = true;
     d.qty = qty; d.rest = rest; d.text = c.replace(/\s+/g, ' ').trim();
     if (d.unknown) { p.unknown ??= []; p.unknown.push(d.unknown); continue; }
     const prev = p.dishes[p.dishes.length - 1];
@@ -607,6 +608,7 @@ export function mergeParsed(own, model) {
   for (const k of ['allergy', 'veg', 'vegan', 'kidsMentioned', 'injection', 'discount', 'card', 'pregnant', 'health', 'perPerson', 'greet']) m[k] = own[k] || model[k];
   if (own.perPerson == null && own.budget != null) m.perPerson = false;
   // Модель не даёт согласие на оформление от имени гостя.
+  m.invalidQty = own.invalidQty;
   m.severeAllergy = own.severeAllergy;
   m.yes = own.yes;
   m.no = own.no;

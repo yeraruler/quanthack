@@ -8,7 +8,10 @@ await new Promise((r) => stub.listen(0, r));
 Object.assign(process.env, { NODE_ENV: 'test', DATA_FILE: 'off', LLM_API_KEY: '', GEMINI_API_KEY: 'test-key', LLM_MODEL: 'gemini-main', LLM_FALLBACK_MODEL: 'gemini-spare', LLM_HEDGE_MS: '1200', LLM_LIMIT_MS: '4000', LLM_BASE_URL: `http://localhost:${stub.address().port}` });
 const { reply } = await import('../src/server.js');
 const { audit } = await import('./helpers.js');
-test.after(() => { stub.close(); stub.closeAllConnections(); });
+const { setNow } = await import('../src/hours.js');
+// Проверяем ответ запасной модели при открытом Sarqyt, независимо от времени запуска.
+setNow(Date.UTC(2027, 0, 6, 9)); // 14:00 в Актобе
+test.after(() => { setNow(null); stub.close(); stub.closeAllConnections(); });
 let n = 0; const ask = async (t) => { seen.length = 0; const r = await reply(`web:llm${n++}`, 'web', t); audit(r.text); return r; };
 test('понятную фразу модель не трогает', async () => { await ask('азиатское на двоих до 7000'); assert.equal(seen.length, 0); });
 test('непонятную фразу модель переводит в простую', async () => { answer = () => [200, { kind: 'order', text: 'узбекская кухня, нас 3, неострое' }]; const r = await ask('трём джигитам бы чегось ташкентскенького мяконького'); assert.equal(seen.length, 1); assert.equal(seen[0].reasoning_effort, 'minimal'); assert.match(r.text, /AFSONA/); });
