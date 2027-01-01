@@ -77,10 +77,14 @@ export const reply = (id, channel, text, act, voice, lang, requestId, langExplic
   if (channel === 'whatsapp') s.mt ??= randomBytes(16).toString('base64url'); // секретный ключ ссылки на меню: по нему видна только корзина, номера телефона в ссылке нет
   const r = await db.change(s.mask, (store) => {
     if (fresh) store.stat('dialogs');
-    const before = { askedAddress: s.await.includes('address'), request: store.data.requests[0] };
+    const before = { pending: s.pending, askedAddress: s.await.includes('address'), request: store.data.requests[0] };
     const x = handle(s, text, { store, act, parsed, offtopic: off, menu, selected });
     record(store, s, before, text, parsed, x, act, voice);
     const response = { lang: s.lang, text: x.text, buttons: x.buttons, cards: cardsView(x.cards, s.lang), cart: channel === 'web' ? cartView(s) : undefined, order: x.order?.no };
+    // confirmText создаёт новый pending для каждого полного резюме, включая повтор.
+    if (channel === 'whatsapp' && s.pending?.k === 'confirm' && s.pending !== before.pending) {
+      response.waAttempt = s.pending.waAttempt = randomBytes(16).toString('hex');
+    }
     // Ответ и переход диалога сохраняются вместе, до освобождения блокировки сессии.
     if (recent) s.webReplies = [{ id: requestId, until: Date.now() + 600_000, response }, ...recent.slice(0, 7)];
     return response;
@@ -192,7 +196,15 @@ export const server = createServer(async (req, res) => {
         if (text) { r = await reply(`wa:${m.number}:${m.from}`, 'whatsapp', text, m.pick && Object.hasOwn(BY_ID, m.pick) ? { id: m.pick } : undefined, voice); withMenu(r, String(req.headers.host || '')); if (voice) r.text = `«${text}»\n\n${r.text}`; }
         else if (voice) r = { text: 'Не удалось разобрать голосовое. Напишите, пожалуйста, текстом.\nДауыстық хабарды түсіне алмадым, мәтінмен жазыңызшы.\nI could not make out the voice message, please type it.', buttons: [] };
         else r = { text: 'Понимаю текст и голосовые. Напишите, чего хочется, сколько вас и бюджет.\nМәтін мен дауыстық хабарды түсінемін.\nI understand text and voice messages.', buttons: [] };
-        await toGuest(`wa:${m.number}:${m.from}`, r);
+        const id = `wa:${m.number}:${m.from}`;
+        const accepted = await toGuest(id, r);
+        if (accepted && r.waAttempt) await lock('s:' + id, async () => {
+          // Пока шла отправка, гость мог изменить заказ или запросить новое резюме.
+          const current = await db.session(id);
+          if (current?.pending?.waAttempt !== r.waAttempt) return;
+          current.pending.waAccepted = true;
+          await db.change(current.mask, () => {}, current);
+        });
       }).map((p) => p.catch((e) => console.error('webhook', e.message))));
       return json(res, 200, { ok: true });
     }

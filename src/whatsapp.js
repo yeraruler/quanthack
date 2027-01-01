@@ -170,11 +170,23 @@ export function compact(to, { text, buttons = [], cards }, plain) {
   if (!b.length || text.length > 1024) return compact(to, { text, buttons }, true);
   return { ...base, type: 'interactive', interactive: { type: 'button', body: { text }, action: { buttons: b.map((t, i) => ({ type: 'reply', reply: { id: `b${i}`, title: t } })) } } };
 }
+// Для резюме проверяем и тело ответа. Meta возвращает id отправленного сообщения.
+async function accepted(r, n, reply) {
+  if (!reply.waAttempt) return true;
+  const body = await r.json().catch(() => null);
+  const msg = body?.messages?.[0];
+  const valid = body && typeof body === 'object' && !Array.isArray(body) && !body.error && !body.errors;
+  if (valid && (!msg?.message_status || msg.message_status === 'accepted') &&
+      (SANDBOX.has(n.id) || (typeof msg?.id === 'string' && msg.id.trim()))) return true;
+  n.error = 'Провайдер не подтвердил отправку резюме заказа.';
+  await mark(n);
+  return false;
+}
 async function send360(n, to, reply) {
   for (const plain of n.plain ? [true] : [false, true]) {
     const p = compact(to, reply, plain); n.sent = (n.sent || 0) + 1;
     const r = await fetch(D360 + 'messages', { method: 'POST', signal: AbortSignal.timeout(10000), headers: { 'D360-API-KEY': n.token, 'content-type': 'application/json' }, body: JSON.stringify(p) });
-    if (r.ok) { if (plain && p.type === 'text' && n.retry) n.plain = true; n.retry = false; n.error = ''; await mark(n); return true; }
+    if (r.ok) { if (!await accepted(r, n, reply)) return false; if (plain && p.type === 'text' && n.retry) n.plain = true; n.retry = false; n.error = ''; await mark(n); return true; }
     n.error = { 401: 'Ключ 360dialog больше не действует. Отправьте NEW KEY на номер песочницы и подключите новый.', 403: 'Песочница отвечает только телефону, с которого отправляли START.', 429: 'Лимит песочницы исчерпан: 25 сообщений.' }[r.status] || `360dialog вернула ошибку ${r.status}.`;
     console.error('360dialog', r.status); if ([401, 403, 429].includes(r.status) || r.status >= 500 || p.type === 'text') break;
     n.retry = true; // кнопки не приняты: дальше пишем простым текстом
@@ -187,7 +199,7 @@ async function sendVonage(n, to, reply) {
     const p = compact(to, reply, plain), text = p.type === 'text'; n.sent = (n.sent || 0) + 1;
     const post = () => fetch(VONAGE, { method: 'POST', signal: AbortSignal.timeout(10000), headers: { authorization: 'Basic ' + n.token, 'content-type': 'application/json' }, body: JSON.stringify({ from: phoneOf('vonage'), to, channel: 'whatsapp', ...(text ? { message_type: 'text', text: p.text.body } : { message_type: 'custom', custom: { type: 'interactive', interactive: p.interactive } }) }) });
     let r = await post(); for (let i = 1; r.status === 429 && i <= 3; i++) { await new Promise((ok) => setTimeout(ok, 1100 * i)); r = await post(); } // не больше одного сообщения в секунду: ждём и повторяем
-    if (r.ok) { n.error = ''; await mark(n); return true; }
+    if (r.ok) { if (!await accepted(r, n, reply)) return false; n.error = ''; await mark(n); return true; }
     n.error = { 401: 'Vonage не приняла ключ. Подключите песочницу заново.', 403: 'Этот телефон не добавлен в песочницу Vonage. Отправьте код со страницы Messages Sandbox.', 429: 'Vonage просит подождать: одно сообщение в секунду и не больше 100 в месяц.' }[r.status] || `Vonage вернула ошибку ${r.status}.`;
     console.error('Vonage', r.status); if ([401, 403, 429].includes(r.status) || r.status >= 500 || text) break; // иначе кнопки не приняты: повторяем простым текстом
   }
@@ -195,11 +207,27 @@ async function sendVonage(n, to, reply) {
 }
 export async function send(number, to, reply) {
   const n = numbers.get(number); if (!n) return false;
+  if (reply.waAttempt && reply.text.length > 4096) {
+    n.error = 'Резюме не помещается в сообщение WhatsApp. Нужна помощь оператора.';
+    await mark(n); return false;
+  }
+  try {
+    return await sendParts(n, to, reply);
+  } catch (e) {
+    if (reply.waAttempt) {
+      n.error = 'Нет подтверждения отправки резюме заказа. Проверьте связь с WhatsApp.';
+      await mark(n);
+    }
+    throw e;
+  }
+}
+async function sendParts(n, to, reply) {
   if (n.id === 'd360') return send360(n, to, reply);
   if (n.id === 'vonage') return sendVonage(n, to, reply);
   for (const p of payloads(to, reply)) {
     const r = await fetch(`${GRAPH}${n.id}/messages`, { method: 'POST', signal: AbortSignal.timeout(10000), headers: { 'content-type': 'application/json', authorization: `Bearer ${n.token}` }, body: JSON.stringify(p) });
     if (!r.ok) { const e = await r.json().catch(() => ({})); n.error = explain(e.error?.code, r.status); console.error('WhatsApp', r.status, n.error); await mark(n); return false; }
+    if (!await accepted(r, n, reply)) return false;
   }
   n.error = ''; await mark(n); return true;
 }

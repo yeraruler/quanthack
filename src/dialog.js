@@ -245,7 +245,8 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
   };
   const reprompt = () => { // напоминаем, на чём остановились
     if (overLimit()) { btn(['Дешевле', 'Арзанырақ'], ['Позвать оператора', 'Операторды шақыру']); return; }
-    if (s.step === 'offer' && s.cart.length) { say(`Ваш набор: ${money(total(s.cart))}. Оформляем?`, `Жиынтығыңыз: ${money(total(s.cart))}. Рәсімдейміз бе?`); btn(['Оформить', 'Рәсімдеу'], ['Другой вариант', 'Басқа нұсқа']); } else if (s.step === 'checkout' && s.cart.length) { if (missing().length) askMissing(); else confirmText(); } else if (s.step === 'confirm') { say('Оформляем заказ?', 'Тапсырысты рәсімдейміз бе?'); btn(['Да, оформить', 'Иә, рәсімдеу'], ['Изменить', 'Өзгерту']); }
+    if (s.step === 'offer' && s.cart.length) { say(`Ваш набор: ${money(total(s.cart))}. Оформляем?`, `Жиынтығыңыз: ${money(total(s.cart))}. Рәсімдейміз бе?`); btn(['Оформить', 'Рәсімдеу'], ['Другой вариант', 'Басқа нұсқа']); } else if (s.step === 'checkout' && s.cart.length) { if (missing().length) askMissing(); else confirmText(); } else if (s.step === 'confirm' && s.channel === 'whatsapp' && s.pending?.k === 'confirm' && !s.pending.waAccepted) confirmText();
+    else if (s.step === 'confirm') { say('Оформляем заказ?', 'Тапсырысты рәсімдейміз бе?'); btn(['Да, оформить', 'Иә, рәсімдеу'], ['Изменить', 'Өзгерту']); }
   };
 
   // Ресторан открыт, но курьер уже не успеет: называем настоящую причину и самовывоз, если он возможен
@@ -723,7 +724,11 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
   }
   if (s.step === 'confirm' && !prefChanged) {
     if (checkoutInfo) { s.pending = null; return proceed(); }
-    if (finalYes && pend?.k === 'confirm') return place();
+    if (finalYes && pend?.k === 'confirm') {
+      // Согласие без принятого провайдером резюме только повторяет проверку заказа.
+      if (s.channel === 'whatsapp' && !pend.waAccepted) return proceed();
+      return place();
+    }
     if (p.no || /измен|озгерт/.test(p.n)) { s.pending = null; s.step = 'checkout'; s.await = ['time', 'address', 'pay']; say('Что поменять? Можно написать «убери колу», «добавь айран», другое время, адрес или оплату.', 'Нені өзгертеміз? «Коланы алып таста», «айран қос» деп немесе басқа уақыт, мекенжай, төлем түрін жазыңыз.'); return done(); }
   }
   if (s.step === 'offer' && s.cart.length && !prefChanged) {
