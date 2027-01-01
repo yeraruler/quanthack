@@ -134,7 +134,7 @@ export const server = createServer(async (req, res) => {
       const post = req.method === 'POST'; if (post && !sameSite(req)) return json(res, 403, { error: 'origin' });
       const b = post ? await body(req, 1024) : { t: url.searchParams.get('t') };
       if (!/^[\w-]{22}$/.test(b.t || '')) return json(res, 400, { error: 'bad request' });
-      if (post && (!Object.hasOwn(BY_ID, String(b.id)) || !Number.isInteger(b.qty) || b.qty < 0 || b.qty > 50)) return json(res, 400, { error: 'bad act' });
+      if (post && (typeof b.id !== 'string' || !Object.hasOwn(BY_ID, b.id) || !Number.isInteger(b.qty) || b.qty < 0 || b.qty > 50)) return json(res, 400, { error: 'bad act' });
       const id = await db.get('wm:' + b.t); if (!id) return json(res, 404, { error: 'expired' });
       await wa.sync();
       return lock('s:' + id, async () => {
@@ -146,10 +146,10 @@ export const server = createServer(async (req, res) => {
 
     if (path === '/api/chat' && req.method === 'POST') {
       const b = await body(req, 8192);
-      if (!/^[a-z0-9-]{8,64}$/i.test(b.id || '') || typeof b.text !== 'string' || !b.text.trim()) return json(res, 400, { error: 'bad request' });
+      if (typeof b.id !== 'string' || !/^[a-z0-9-]{8,64}$/i.test(b.id) || typeof b.text !== 'string' || !b.text.trim()) return json(res, 400, { error: 'bad request' });
       if (limited('c' + b.id, 60) || limited('i' + ip(req), 300)) return json(res, 429, { text: 'Слишком много сообщений подряд, подождите минуту.', buttons: [] });
       let act; // нажатие на карточку или количество: принимаем только блюдо из базы
-      if (b.act != null) { const { id, qty, add } = b.act; if (!Object.hasOwn(BY_ID, String(id)) || (qty != null && !(Number.isInteger(qty) && qty >= 0 && qty <= 50))) return json(res, 400, { error: 'bad act' }); act = { id, ...(qty != null && { qty }), ...(add === true && { add }) }; }
+      if (b.act != null) { const { id, qty, add } = b.act; if (typeof id !== 'string' || !Object.hasOwn(BY_ID, id) || (qty != null && !(Number.isInteger(qty) && qty >= 0 && qty <= 50))) return json(res, 400, { error: 'bad act' }); act = { id, ...(qty != null && { qty }), ...(add === true && { add }) }; }
       return json(res, 200, await reply('web:' + b.id, 'web', act ? `${title(BY_ID[act.id])}${act.qty != null ? ` × ${act.qty}` : ''}` : b.text, act, false, b.lang));
     }
     if (path === '/api/voice' && req.method === 'POST') { // голосовое из веб-чата: распознаём и отвечаем как на обычный текст
