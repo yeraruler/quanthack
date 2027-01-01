@@ -1,7 +1,7 @@
 // Один сервер: веб-чат, webhook WhatsApp и панель ресторана. Сторонних пакетов для запуска не нужно, нужен Node 22.9+.
 import { createServer } from 'node:http';
 import { readFileSync, readdirSync } from 'node:fs';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { newSession, handle, setFromMenu, isMenuDone, MENU_DONE } from './dialog.js';
 import { Store, hide, extraSummary } from './store.js';
 import { cardsView, hasPhoto } from './cards.js';
@@ -59,7 +59,33 @@ export const reply = (id, channel, text, act, voice, lang, requestId, langExplic
   const now = Date.now();
   const recent = requestId && channel === 'web' ? (s.webReplies || []).filter(x => x.until > now) : null;
   const cached = recent?.find(x => x.id === requestId);
-  if (cached) return cached.response;
+  if (cached && (!db.localFile || !cached.response.order)) return cached.response;
+  // Если процесс успел записать заказ, но ответ потерялся, возвращаем прежний номер.
+  // На диске только отпечаток пары (гость, запрос) и номер, без копии сессии.
+  const key = db.localFile && recent && createHash('sha256').update(id + ':' + requestId).digest('hex');
+  if (key) {
+    const data = await db.data();
+    const ticket = data.receipts?.find(x => x.key === key && x.until > now);
+    const o = ticket && data.orders.find(x => x.no === ticket.no);
+    if (o?.status === 'cancelled') {
+      const text = o.lang === 'en' ? `Order No. ${o.no} was cancelled.`
+        : o.lang === 'kz' ? `№${o.no} тапсырыс тоқтатылды.` : `Заказ №${o.no} отменён.`;
+      return { lang: o.lang, text, buttons: [] };
+    }
+    if (cached) return cached.response;
+    if (o) {
+      if (fresh) {
+        s.lang = o.lang; s.step = 'placed'; s.orderNo = o.no;
+        s.cart = o.groups.flatMap(g => g.items.map(({ id, qty }) => ({ id, qty })));
+        s.d = { type: o.type, zone: o.zone, t: o.t }; s.prefs.limit = o.limit;
+        await db.change(s.mask, () => {}, s);
+      }
+      const text = o.lang === 'en' ? `Order No. ${o.no} was already recorded. No duplicate created.`
+        : o.lang === 'kz' ? `№${o.no} тапсырыс бұрын тіркелген. Қайта жасалмады.`
+        : `Заказ №${o.no} уже зарегистрирован. Повторный заказ не создан.`;
+      return { lang: o.lang, text, order: o.no, buttons: [], cart: cartView(s) };
+    }
+  }
   const selected = langExplicit === true && ['ru', 'kz', 'en'].includes(lang) ? lang : undefined;
   s.last = now;
   let parsed = null, off = false; const menu = !act && isMenuDone(text) && s.step !== 'placed' && (s.cart.length > 0 || Boolean(s.mt));
@@ -81,6 +107,10 @@ export const reply = (id, channel, text, act, voice, lang, requestId, langExplic
     const x = handle(s, text, { store, act, parsed, offtopic: off, menu, selected });
     record(store, s, before, text, parsed, x, act, voice);
     const response = { lang: s.lang, text: x.text, buttons: x.buttons, cards: cardsView(x.cards, s.lang), cart: channel === 'web' ? cartView(s) : undefined, order: x.order?.no };
+    if (key && x.order) {
+      const tickets = (store.data.receipts || []).filter(t => t.until > now);
+      store.data.receipts = [{ key, no: x.order.no, until: now + 600_000 }, ...tickets.slice(0, 499)];
+    }
     // confirmText создаёт новый pending для каждого полного резюме, включая повтор.
     if (channel === 'whatsapp' && s.pending?.k === 'confirm' && s.pending !== before.pending) {
       response.waAttempt = s.pending.waAttempt = randomBytes(16).toString('hex');

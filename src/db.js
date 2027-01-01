@@ -39,8 +39,14 @@ if (!redisOn) setInterval(() => {
   for (const [k, x] of small) if (x.till < Date.now()) small.delete(k);
   for (const [k, t] of seen) if (t < old) seen.delete(k);
 }, 60e3).unref();
+// Только один локальный процесс с постоянным файлом. Не включаем на временном диске платформ.
+const localFile = Boolean(store?.file && durable);
 const memory = {
-  session: async (id) => sessions.get(id) || null,
+  localFile,
+  session: async (id) => {
+    const s = sessions.get(id) || null;
+    return localFile && s?.step === 'confirm' ? structuredClone(s) : s;
+  },
   live: async (mask) => masks.get(mask) || null,
   push: async (id, text) => { events.set(id, [...(events.get(id) || []), text]); },
   drain: async (id) => { const e = events.get(id) || []; events.delete(id); return e; },
@@ -48,7 +54,19 @@ const memory = {
   data: async () => store.data,
   chat: async (mask) => store.data.chats.find((c) => c.id === mask) || null,
   // Меняем заказы, статистику и переписку одним шагом, вместе с состоянием диалога
-  change: async (mask, fn, s) => { const r = fn(store); store.save(); if (s) { sessions.set(s.id, s); masks.set(s.mask, s.id); } return r; },
+  change: async (mask, fn, s) => {
+    // Подтверждение и смена статуса: сначала фиксируем снимок на диске.
+    // При ошибке записи прежние заказы и ожидающая подтверждения сессия остаются доступны.
+    const staged = localFile && (!s || s.step === 'confirm');
+    const draft = staged ? new Store() : store;
+    if (staged) draft.data = structuredClone(store.data);
+    const r = fn(draft);
+    if (staged && (r?.order || r?.message)) store.flush(draft.data);
+    else store.save();
+    if (staged) store.data = draft.data;
+    if (s) { sessions.set(s.id, s); masks.set(s.mask, s.id); }
+    return r;
+  },
   get: async (k) => { const x = small.get(k); if (x && x.till < Date.now()) { small.delete(k); return null; } return x ? x.v : null; },
   put: async (k, v, sec) => { small.set(k, { v, till: Date.now() + sec * 1000 }); }, drop: async (k) => { small.delete(k); },
   count: async (k, sec) => { const v = ((await memory.get(k)) || 0) + 1; small.set(k, { v, till: v > 1 ? small.get(k).till : Date.now() + sec * 1000 }); return v; },

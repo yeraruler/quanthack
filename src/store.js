@@ -25,11 +25,19 @@ export class Store {
     this.data = { seq: 100, orders: [], queries: {}, notFound: {}, requests: [], chats: [], stats: { dialogs: 0, messages: 0, upsellShown: 0, upsellTaken: 0 } };
     if (file) try { this.data = { ...this.data, ...JSON.parse(readFileSync(file, 'utf8')) }; } catch { /* первый запуск */ }
   }
+  flush(data = this.data) {
+    mkdirSync(new URL('.', this.file), { recursive: true });
+    const tmp = new URL(this.file.href + '.tmp');
+    writeFileSync(tmp, JSON.stringify(data), { mode: 0o600, flush: true });
+    renameSync(tmp, this.file);
+    clearTimeout(this.timer);
+    this.timer = null;
+  }
   save() {
     if (!this.file || this.timer) return;
     this.timer = setTimeout(() => {
       this.timer = null;
-      try { mkdirSync(new URL('.', this.file), { recursive: true }); const tmp = new URL(this.file.href + '.tmp'); writeFileSync(tmp, JSON.stringify(this.data)); renameSync(tmp, this.file); } catch (e) { console.error('store:', e.message); }
+      try { this.flush(); } catch (e) { console.error('store:', e.message); }
     }, 300);
     this.timer.unref?.();
   }
