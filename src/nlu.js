@@ -138,7 +138,7 @@ const ABS = ABSENT.map(([a, label, alt]) => ({ r: re(`<(?:${a})~`), label, alt }
 
 export const ING = [
   ['mustard', 'горчиц[а-я]*|горчич[а-я]*|кыша[а-я]*'],
-  ['cheese', 'сыр(?:а|ом|у|ного)?|иримшик[а-я]*'], ['milk', 'молок[а-я]*|молоч[а-я]*|лактоз[а-я]*|сут(?:ке|ти|сиз)?|сливок|сливк[а-я]*'], ['nuts', 'орех[а-я]*|орешк[а-я]*|арахис[а-я]*|жангак[а-я]*|миндал[а-я]*|фисташ[а-я]*'], ['egg', 'яйц[а-я]*|яиц|жумыртка[а-я]*'], ['seafood', 'морепродукт[а-я]*|кревет[а-я]*|краб[а-я]*'], ['fish', 'рыб[а-я]*|балык[а-я]*'],
+  ['cheese', 'сыр(?:а|ом|у|ного)?|иримшик[а-я]*'], ['milk', 'молок[а-я]*|молоч[а-я]*|лактоз[а-я]*|сут(?:ке|ти|сиз)?|сливок|сливк[а-я]*'], ['nuts', 'орех[а-я]*|орешк[а-я]*|арахис[а-я]*|жангак[а-я]*|миндал[а-я]*|фисташ[а-я]*|кешью|фундук[а-я]*|пекан[а-я]*|макадами[а-я]*'], ['egg', 'яйц[а-я]*|яиц|жумыртка[а-я]*'], ['seafood', 'морепродукт[а-я]*|кревет[а-я]*|краб[а-я]*'], ['fish', 'рыб[а-я]*|балык[а-я]*'],
   ['gluten', 'глютен[а-я]*|мук[аиу]|мучн[а-я]*|целиаки[а-я]*'], ['onion', 'лук(?:а|ом|у|ов)?|пияз[а-я]*'], ['garlic', 'чеснок[а-я]*|чесно?к[а-я]*|сарымсак[а-я]*'], ['mushroom', 'гриб[а-я]*|санырау[а-я]*'], ['tomato', 'помидор[а-я]*|томат[а-я]*|кызанак[а-я]*'], ['cucumber', 'огур[а-я]*|кияр[а-я]*'], ['sesame', 'кунжут[а-я]*'], ['soy', 'со[яиюей]+|соев[а-я]*'], ['honey', 'мед(?:а|у|ом)?'], ['greens', 'зелен[ьи]?[а-я]*|кинз[а-я]*|укроп[а-я]*|петруш[а-я]*'], ['carrot', 'морков[а-я]*|сабиз[а-я]*'], ['pepper', '(?:болгарск[а-я]+|сладк[а-я]+)\\s+пер[а-я]*'],
   ['mayo', 'майонез[а-я]*'], ['eggplant', 'баклажан[а-я]*'], ['beef', 'говя[а-я]*|сиыр[а-я]*'], ['mutton', 'баран[а-я]*|ягн[а-я]*'], ['horse', 'конин[а-я]*|жылкы[а-я]*'], ['chicken', 'куриц[а-я]*|курин[а-я]*|тауык[а-я]*'], ['pork', 'свинин[а-я]*|шошка[а-я]*'],
 ];
@@ -436,30 +436,39 @@ export function parse(raw0, ctx = {}) {
   };
   take(/(?<=молочн[а-я]{2} )продукт[а-я]*/g);
   const allIng = ING.map(([, a]) => a).join('|');
+  // Гость может назвать тяжёлую реакцию, не употребляя слово «аллергия».
+  const severeMarker = '(?:анафилакс[а-я]*(?:\\s+(?:шок[а-я]*|реакци[а-я]*))?|анафилактич[а-я]*\\s+(?:шок[а-я]*|реакци[а-я]*)|аллергическ[а-я]*\\s+шок[а-я]*|(?:тяжел[а-я]*|сильн[а-я]*|опасн[а-я]*|ауыр)\\s+аллерг[а-я]*(?:\\s+реакци[а-я]*)?)';
+  const allergyMarker = `(?:${severeMarker}|аллерг[а-я]*(?:\\s+реакци[а-я]*)?)`;
+  p.severeAllergy = has(`<${severeMarker}~`);
   const join = '(?:,|и|или|жане|пен|мен|бен)';
   const remember = (list, word) => {
     const value = ingKey(word) || 'x:' + stem(word);
     if (!list.includes(value)) list.push(value);
   };
   // В казахской фразе ограничение часто завершает перечисление.
-  take(/(?<![а-я])([а-я]+(?:\s+(?:пен|мен|бен|жане)\s+[а-я]+)+)\s+(болмайды|болмасын|аллерги[а-я]*)(?![а-я])/g, m => {
-    const allergy = m[2].startsWith('аллерги');
+  take(new RegExp(`(?<![а-я])([а-я]+(?:\\s+(?:пен|мен|бен|жане)\\s+[а-я]+)+)\\s+(болмайды|болмасын|${allergyMarker})(?![а-я])`, 'g'), m => {
+    const allergy = !['болмайды', 'болмасын'].includes(m[2]);
     if (allergy) p.allergy = true;
     for (const word of m[1].split(/\s+(?:пен|мен|бен|жане)\s+/)) remember(allergy ? p.allergens : p.exclude, word);
   });
-  take(`<(${allIng})(?:га|ге|ка|ке|на)?\\s+аллерги[а-я]*~`, (m) => { p.allergy = true; addIng(p.allergens, m[1]); });
+  take(`<(${allIng})(?:га|ге|ка|ке|на)?\\s+${allergyMarker}~`, (m) => { p.allergy = true; addIng(p.allergens, m[1]); });
   // Читаем перечень до следующей просьбы. Неизвестное слово оставляем для проверки состава.
-  take('<(?:аллерг[а-я]*|непереносим[а-я]*|без)~', (m) => {
+  take(`<(?:${allergyMarker}|непереносим[а-я]*|без)~`, (m) => {
     const allergy = m[0] !== 'без';
     if (allergy) p.allergy = true;
     const start = m.index + m[0].length, tail = s.slice(start);
-    const prefix = tail.match(/^\s*(?:у\s+[а-я]+\s+)?(?:(?:на|к)\s+)?[: ]*/)[0];
+    const prefix = tail.match(/^\s*(?:у\s+[а-я]+\s+)?(?:(?:на|к|от|из-за)\s+)?[: ]*/)[0];
     const part = /(?:^|\s*,\s*|\s+(?:и|или|жане|пен|мен|бен)\s+)(?:(?:на|без)\s+)?([а-яa-z]+)/y;
     const items = [], rest = tail.slice(prefix.length);
     let end = 0, hit;
     while ((hit = part.exec(rest))) {
-      const w = hit[1];
-      if (!ingKey(w) && (w.length < 3 || STOP.has(w) || /^(?:хоч|нуж|дайте|закаж|сын|доч|ребен|предлож|подбер|десерт)/.test(w)
+      let w = hit[1];
+      // Например, «на грецкие орехи»: модификатор не должен скрывать сам аллерген.
+      if (/^(?:грецк[а-я]*|лесн[а-я]*|древесн[а-я]*|кедров[а-я]*)$/.test(w)) {
+        const next = rest.slice(part.lastIndex).match(/^\s+([а-яa-z]+)/);
+        if (next && ingKey(next[1]) === 'nuts') { w = next[1]; part.lastIndex += next[0].length; }
+      }
+      if (!ingKey(w) && (w.length < 3 || STOP.has(w) || /^(?:хоч|нуж|дайте|закаж|сын|доч|ребен|предлож|подбер|десерт|бар$|болды$|болады$|болган$|бывает$|случается$)/.test(w)
           || (items.length && hit[0].includes(',') && (findDish(w)?.fam || CUISINES.some(([, pattern]) => re(pattern, '').test(w)))))) break;
       items.push(w);
       end = part.lastIndex;
@@ -469,8 +478,8 @@ export function parse(raw0, ctx = {}) {
     blank(tail.slice(0, prefix.length + end), start);
   });
   if (ctx.await?.includes('allergen') && !p.allergens.length) take(`<(${allIng})~`, (m) => { p.allergy = true; addIng(p.allergens, m[1]); });
-  if (has('<аллерг')) p.allergy = true;
-  if (p.allergy && !p.allergens.length) { const m = p.n.match(/([а-я]{4,}?)(?:га|ге|ка|ке)\s+аллерг/); if (m) p.allergens.push('x:' + stem(m[1])); }
+  if (p.severeAllergy || has('<аллерг')) p.allergy = true;
+  if (p.allergy && !p.allergens.length) { const m = p.n.match(new RegExp(`([а-я]{4,}?)(?:га|ге|ка|ке)\\s+${allergyMarker}`)); if (m) p.allergens.push('x:' + stem(m[1])); }
   take(`<(?:без|кроме|уберите|убери|исключ[а-я]*|нельзя|запрещен[а-я]*|противопоказан[а-я]*|не\\s+(?:люблю|любит|любим|ем|ест|едим|едят|переношу|переносит|перевариваю|добавл[а-я]*|кладите))\\s+((?:${allIng})(?:\\s*${join}\\s*(?:без\\s+)?(?:${allIng}))*)~`, (m) => { addIng(p.exclude, m[1]); });
   take(`<(${allIng})(?:\\s+${join}\\s+(?:${allIng}))*\\s+(?:не\\s+(?:ем|ест|едим|люблю|надо|нужно|кладите)|нельзя|жемеймин|жемейд[а-я]*|болмайды|болмасын|косылмасын|салман[а-я]*|емес)~`, (m) => { addIng(p.exclude, m[0]); });
   take(/(пияз|сут|жангак|сарымсак|жумыртка|иримшик|кызанак|саныраукулак|балык|майонез)(?:сыз|сиз)/g, (m) => { addIng(p.exclude, m[1]); });
@@ -598,6 +607,7 @@ export function mergeParsed(own, model) {
   for (const k of ['allergy', 'veg', 'vegan', 'kidsMentioned', 'injection', 'discount', 'card', 'pregnant', 'health', 'perPerson', 'greet']) m[k] = own[k] || model[k];
   if (own.perPerson == null && own.budget != null) m.perPerson = false;
   // Модель не даёт согласие на оформление от имени гостя.
+  m.severeAllergy = own.severeAllergy;
   m.yes = own.yes;
   m.no = own.no;
   m.city = own.city || model.city;

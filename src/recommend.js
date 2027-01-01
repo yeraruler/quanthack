@@ -49,10 +49,13 @@ export function has(item, key) {
 }
 // Проходит ли позиция ограничения гостя. Неизвестный состав в подбор не берём.
 export function allowed(m, q) {
+  // При тяжёлой реакции не предлагаем даже явно описанное блюдо, пока
+  // аллерген не назван либо не распознан: нужна проверка оператором.
+  if (q.severeAllergy && (!q.allergens?.length || q.allergens.some(k => k.startsWith('x:')))) return false;
   if (q.spicy === false && m.spicy) return false;
   if (q.kidsMode && m.spicy) return false;
   const simple = m.kind === 'drink' && /кола|cola|фанта|спрайт|вода|бонаква|боржоми|сок /.test(m.nameN);
-  for (const k of [...(q.exclude || []), ...(q.allergens || [])]) if (!(simple && INGR[k]) && has(m, k) !== 'not_listed') return false;
+  for (const k of [...(q.exclude || []), ...(q.allergens || [])]) if (!(simple && !q.severeAllergy && INGR[k]) && has(m, k) !== 'not_listed') return false;
   if (q.veg) {
     if (FOOD.has(m.kind) || ['side', 'combo', 'company'].includes(m.kind)) { if (!m.veg) return false; }
     if (q.vegan && !simple) for (const k of ['milk', 'egg', 'honey', 'cheese']) if (contains(m, k) !== 'not_listed') return false;

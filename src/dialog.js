@@ -372,7 +372,8 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
     if (!store) return;
     const list = keys.map(k => INGN(k, 'ru')).sort().join(', ') || 'уточнить аллерген';
     const previous = store.data.requests.findIndex(r => r.user === s.mask && r.type === 'аллергия' && r.at === q.alertAt);
-    const text = no ? `СРОЧНО №${no}: аллергия (${list}). Свяжитесь с гостем и кухней до выдачи.` : `Аллергия (${list}). Уточните состав у кухни до оформления заказа.`;
+    const detail = q.severeAllergy ? ' СРОЧНО: гость сообщил о тяжёлой аллергической реакции.' : '';
+    const text = (no ? `СРОЧНО №${no}: аллергия (${list}). Свяжитесь с гостем и кухней до выдачи.` : `Аллергия (${list}). Уточните состав у кухни до оформления заказа.`) + detail;
     if (previous >= 0 && store.data.requests[previous].text === text) return;
     if (previous >= 0) store.data.requests.splice(previous, 1);
     store.request({ user: s.mask, type: 'аллергия', text });
@@ -383,16 +384,29 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
     if (p.any) q.any = true;
     if (p.veg) { if (p.vegCount && (q.people || 0) > p.vegCount) q.vegCount = p.vegCount; else q.veg = true; if (p.vegan) q.vegan = true; }
     for (const k of ['exclude', 'allergens']) if (p[k].length) q[k] = [...new Set([...(q[k] || []), ...p[k]])];
+    if (p.severeAllergy) q.severeAllergy = true;
     if (p.allergy) { q.allergy = true; allergyAlert(q.allergens || []); }
     if (p.allergy && !p.allergens.length) q.awaitAllergen = true;
     if (p.allergens.length) delete q.awaitAllergen;
+    // Неопознанный аллерген при тяжёлой реакции нужно проверить с оператором:
+    // отсутствие строки в неполной базе не означает отсутствие ингредиента.
+    if (q.severeAllergy && (!q.allergens?.length || q.allergens.some(k => k.startsWith('x:')))) q.awaitAllergen = true;
   };
   if (s.step === 'placed' && p.allergy) {
+    if (p.severeAllergy) q.severeAllergy = true;
     q.allergens = [...new Set([...(q.allergens || []), ...p.allergens])];
     allergyAlert(q.allergens, s.orderNo);
     say(`Срочно передал оператору сообщение об аллергии по заказу №${s.orderNo}. Заказ не изменён. Безопасность не гарантирую, не ешьте блюдо до проверки состава.`,
       `№${s.orderNo} тапсырыс бойынша аллергия туралы операторға шұғыл хабарладым. Тапсырыс өзгерген жоқ. Қауіпсіздікке кепілдік бере алмаймын, құрамын тексергенше тағамды жемеңіз.`);
     return done();
+  }
+  if (p.severeAllergy && s.step !== 'confirm' && !p.reset && !p.cancel) {
+    rememberRestrictions();
+    const removed = removeConflicts();
+    if (removed || q.awaitAllergen) {
+      s.pending = s.choice = s.alt = null;
+      s.step = s.cart.length ? 'offer' : 'idle';
+    }
   }
   if (s.step === 'confirm' && (p.allergy || p.exclude.length || p.veg || p.spicy === false)) {
     rememberRestrictions();
