@@ -153,9 +153,15 @@ function bars(title, rows, empty) { const max = Math.max(1, ...rows.map((r) => r
 function stats() {
   const act = data.orders.filter((o) => o.status !== 'cancelled'), sum = act.reduce((a, o) => a + o.total, 0), s = data.stats, rest = {};
   act.forEach((o) => o.groups.forEach((g) => { rest[g.restaurant] = (rest[g.restaurant] || 0) + 1; }));
+  const impact = data.extraSummary;
   const facts = [['Заказы', act.length], ['Сумма заказов', money(sum)], ['Средний чек', act.length ? money(Math.round(sum / act.length)) : 'нет данных'], ['Диалоги', s.dialogs], ['Допродажа принята', s.upsellShown ? `${s.upsellTaken} из ${s.upsellShown}` : 'нет данных']];
   return el('div', 'scroll p-4 md:p-7', el('h2', 'text-2xl font-bold mb-5', 'Аналитика'), el('dl', 'flex flex-wrap gap-x-10 gap-y-4 bg-deep text-white rounded-3xl p-6 mb-4', ...facts.map(([n, v]) => el('div', '', el('dt', 'text-[#c9cbcf]', n), el('dd', 'text-2xl font-bold tabular-nums', String(v))))),
-    el('div', 'grid gap-4 md:grid-cols-2 items-start', bars('Искали, но не нашли', data.notFound, 'Пока всё находилось.'), bars('Популярные запросы', data.queries, 'Запросов пока нет.'), bars('Заказы по ресторанам', Object.entries(rest).sort((a, b) => b[1] - a[1]), 'Заказов пока нет.'),
+    el('div', 'grid gap-4 md:grid-cols-2 items-start',
+      impact && card('', el('h3', 'font-bold text-lg mb-3', 'Добавки в выполненных заказах'),
+        el('p', 'text-mut', 'Демо · из последних 100 заказов с учётом доступных данных'),
+        ...(impact.completed ? [['С добавкой', `${impact.kept} из ${impact.completed}`], ['Цена добавок', money(impact.food)], ['Разница с доставкой по минимуму', (impact.delta > 0 ? '+' : '') + money(impact.delta)]].map(([name, value]) => el('div', 'it', el('span', '', name), el('b', 'tabular-nums', value))) : [el('p', 'it', 'Пока нет данных.')]),
+        el('p', 'text-mut', 'Сравнение с теми же заказами без принятой добавки. Фактическая оплата не учитывается.')),
+      bars('Искали, но не нашли', data.notFound, 'Пока всё находилось.'), bars('Популярные запросы', data.queries, 'Запросов пока нет.'), bars('Заказы по ресторанам', Object.entries(rest).sort((a, b) => b[1] - a[1]), 'Заказов пока нет.'),
       card('', el('h3', 'font-bold text-lg mb-3', 'Вопросы оператору'), ...(data.requests.length ? data.requests.slice(0, 12).map((x) => el('div', 'it', el('span', 'min-w-0 wrap-anywhere', `${x.type}: ${x.text}`), el('span', 'font-normal! text-mut', stamp(x.at)))) : [el('p', 'text-mut', 'Вопросов нет.')]))));
 }
 

@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { readFileSync, readdirSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { newSession, handle, setFromMenu, isMenuDone, MENU_DONE } from './dialog.js';
-import { Store, hide } from './store.js';
+import { Store, hide, extraSummary } from './store.js';
 import { cardsView, hasPhoto } from './cards.js';
 import { BY_ID, MENU, RESTAURANTS, title } from './menu.js';
 import { nameEn } from './en.js';
@@ -214,7 +214,7 @@ export const server = createServer(async (req, res) => {
       if (!(await signedIn(req))) return json(res, 401, { error: 'login' });
       if (req.method !== 'GET' && !sameSite(req)) return json(res, 403, { error: 'origin' });
       await wa.sync();
-      if (path === '/api/admin/data') { const d = await db.data(); const top = (o) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 12); return json(res, 200, { orders: d.orders.slice(0, 100), requests: d.requests.slice(0, 40), stats: d.stats, queries: top(d.queries), notFound: top(d.notFound), wa: { numbers: wa.list(), verify: wa.verifyToken, temporary: !durable }, restaurants: RESTAURANTS.map((r) => r.name), chats: d.chats.map((c) => ({ id: c.id, channel: c.channel, cafe: c.cafe || null, rests: c.rests || [], last: c.last, need: c.need, orders: c.orders, count: c.count || 0, preview: c.preview || '' })) }); }
+      if (path === '/api/admin/data') { const d = await db.data(), orders = d.orders.slice(0, 100); const top = (o) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 12); return json(res, 200, { orders, extraSummary: extraSummary(orders), requests: d.requests.slice(0, 40), stats: d.stats, queries: top(d.queries), notFound: top(d.notFound), wa: { numbers: wa.list(), verify: wa.verifyToken, temporary: !durable }, restaurants: RESTAURANTS.map((r) => r.name), chats: d.chats.map((c) => ({ id: c.id, channel: c.channel, cafe: c.cafe || null, rests: c.rests || [], last: c.last, need: c.need, orders: c.orders, count: c.count || 0, preview: c.preview || '' })) }); }
       if (path === '/api/admin/chat') { const c = await db.chat(url.searchParams.get('id')); return c ? json(res, 200, { ...c, online: Boolean(await db.live(c.id)) }) : json(res, 404, { error: 'not found' }); }
       if (path === '/api/admin/message' && req.method === 'POST') { // ответ оператора гостю
         const b = await body(req, 8192), text = typeof b.text === 'string' ? b.text.trim().slice(0, 1000) : '', c = await db.chat(String(b.chat)), id = c && (await db.live(c.id));

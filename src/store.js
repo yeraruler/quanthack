@@ -10,6 +10,15 @@ export function hide(text, address) {
     .replace(/((?:меня зовут|мо[её] имя|my name is|менің атым|меним атым)\s+)[а-яёәғқңөұүһіa-z-]+/gi, '$1[имя скрыто]');
 }
 
+// Старые заказы без поля extra не входят в знаменатель.
+export function extraSummary(orders) {
+  const done = orders.filter(o => o.status === 'done' && o.extra !== undefined);
+  const kept = done.filter(o => o.extra);
+  return { completed: done.length, kept: kept.length,
+    food: kept.reduce((sum, o) => sum + o.extra.price, 0),
+    delta: kept.reduce((sum, o) => sum + o.extra.delta, 0) };
+}
+
 export class Store {
   constructor(file = null) {
     this.file = file; this.timer = null;
