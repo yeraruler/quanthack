@@ -229,6 +229,13 @@ export function comboFor(rest, q) {
 export const groups = (cart) => { const g = new Map(); for (const x of cart) { const r = BY_ID[x.id].restaurant; if (!g.has(r)) g.set(r, []); g.get(r).push(x); } return [...g].map(([restaurant, items]) => ({ restaurant, items, total: total(items) })); };
 export const freeFrom = (zone) => (zone === 'suburb' ? DELIVERY.free_from_suburb_kzt : DELIVERY.free_from_city_kzt);
 
+// До уточнения зоны показываем нижнюю границу по городу.
+export function estimate(cart, { type, zone }) {
+  const food = total(cart);
+  const courier = type === 'pickup' ? 0 : groups(cart).filter(g => g.total < freeFrom(zone)).length * DELIVERY.courier_from_kzt;
+  return { food, courier, minimum: food + courier };
+}
+
 // Одна допродажа: тема зависит от заказа, позиция только из того же ресторана
 const THEME = {
   [TFF]: [44, 49, 45, 46], [WOK]: [94, 98, 95, 96], [SAR]: [612, 624, 613, 622, 620], [AFS]: [400, 391, 402, 382, 380], [FAM]: [509, 510, 496, 497], [NAN]: [254, 251, 257], [TRA]: [741, 755, 730],

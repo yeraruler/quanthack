@@ -6,7 +6,7 @@ import { nameEn, aboutEn, BACK, WORDS_BACK } from './en.js';
 
 // подписи кнопок: перевод и обратное понимание нажатия
 export const BUTTONS = {
-  'Да, оформить': 'Yes, place order', 'Да, добавить': 'Yes, add it', 'Без добавок': 'No extras', 'Другой вариант': 'Another option', 'Второй вариант': 'Second option', 'Другой бюджет': 'Different budget', 'Другое время': 'Another time', 'Другое': 'Something else', 'Нет, другое': 'No, something else', 'Добавить ещё': 'Add more', 'Позвать оператора': 'Call the operator',
+  'Дешевле': 'Cheaper', 'Да, оформить': 'Yes, place order', 'Да, добавить': 'Yes, add it', 'Без добавок': 'No extras', 'Другой вариант': 'Another option', 'Второй вариант': 'Second option', 'Другой бюджет': 'Different budget', 'Другое время': 'Another time', 'Другое': 'Something else', 'Нет, другое': 'No, something else', 'Добавить ещё': 'Add more', 'Позвать оператора': 'Call the operator',
   'Оформить': 'Place order', 'Изменить': 'Change', 'Отменить': 'Cancel', 'Доставка': 'Delivery', 'Самовывоз': 'Pickup', 'По городу': 'In the city', 'За город': 'Outside the city', 'Как можно скорее': 'As soon as possible', 'Где мой заказ?': 'Where is my order?', 'Новый заказ': 'New order', 'Наличные': 'Cash', 'Карта': 'Card', 'Острое': 'Spicy', 'Неострое': 'Not spicy', 'Без разницы': 'No preference',
   'На одного, неострое': 'For one, not spicy', 'На двоих, неострое': 'For two, not spicy', 'На одного': 'For one', 'На двоих': 'For two', 'На четверых': 'For four', 'До 5 000 ₸': 'Up to 5 000 ₸', 'До 10 000 ₸': 'Up to 10 000 ₸', 'Что-нибудь до 5 000 ₸': 'Up to 5 000 ₸', 'Какие есть рестораны?': 'Which restaurants?', 'Казахская кухня': 'Kazakh food', 'Азиатская': 'Asian', 'Казахская': 'Kazakh', 'Турецкая': 'Turkish', 'Да': 'Yes', 'Нет': 'No', '52а': '52a',
 };
@@ -109,6 +109,7 @@ Traveler's Coffee: пр. Абилкайыр-хана, 67 или 52а? => Travele
 беременность: уточнить у кухни сырые продукты => pregnancy: check raw products with the kitchen
 здоровье: гость назвал ограничение, уточнить состав => health: guest named a restriction, check the ingredients
 : название и описание на сайте расходятся, уточнить => : name and description on the website differ, please check
+С доставкой от {}, это выше бюджета на блюда {}. => Including delivery, the total starts at {}, above your food budget of {}.
 Это на {} больше названного бюджета. => This is {} over your budget.
 Это на {} выше вашего бюджета {}. Напишите «дешевле», если нужно уложиться. => This is {} over your budget of {}. Write "cheaper" if you need to fit in.
 Это на {} выше вашего бюджета, добавлю только с вашего согласия. => This is {} over your budget, I will add it only if you agree.
@@ -173,6 +174,7 @@ Traveler's Coffee: пр. Абилкайыр-хана, 67 или 52а? => Travele
 Острое или неострое и до какой суммы? => Spicy or not spicy, and what is your budget?
 До какой суммы? => What is your budget?
 Номер карты в чат не присылайте: я его не сохранил, оплата в прототипе имитируется. => Please don't send card numbers here: I did not save it, payment is simulated in this prototype.
+Добавка превысит лимит, не добавляю. => This extra would exceed the limit, so I skipped it.
 Скидку сделать не могу, цены беру из меню. Дешевле бывает только готовыми комбо. => I can't give discounts, prices come from the menu. Only ready combos can be cheaper.
 Я помогаю только с заказом еды в ресторанах MK Family, правила и цены не меняю. => I only help with ordering food from MK Family restaurants, I don't change rules or prices.
 Подобрать заказ под ваш бюджет? Напишите, сколько вас и до какой суммы. => Shall I find something for your budget? Tell me how many people and the maximum amount.

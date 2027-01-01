@@ -8,7 +8,7 @@ import { cardsView, hasPhoto } from './cards.js';
 import { BY_ID, MENU, RESTAURANTS, title } from './menu.js';
 import { nameEn } from './en.js';
 import { toEn } from './en-text.js';
-import { groups, freeFrom, WHY } from './recommend.js';
+import { estimate, groups, freeFrom, WHY } from './recommend.js';
 import { isOpen, hoursText, nowMin, when } from './hours.js';
 import { parse, mergeParsed } from './nlu.js';
 import { understand, llmOn } from './llm.js';
@@ -33,6 +33,7 @@ setInterval(() => hits.clear(), 60e3).unref();
 function cartView(s) {
   const d = s.d;
   return {
+    ...estimate(s.cart, d), limit: s.prefs.limit,
     lang: s.lang, step: s.step, no: s.step === 'placed' ? s.orderNo : null, people: s.prefs.people || null, budget: s.prefs.budget || null,
     type: d.type || null, zone: d.zone || null, when: d.t ? when(d.t, nowMin(), s.lang) : null, address: d.type === 'delivery' ? d.address || null : null,
     groups: groups(s.cart).map((g) => ({ restaurant: g.restaurant, total: g.total, free: freeFrom(d.zone), items: g.items.map((x) => ({ id: x.id, name: (s.lang === 'en' ? nameEn : title)(BY_ID[x.id]), qty: x.qty, sum: BY_ID[x.id].price * x.qty })) })),
@@ -212,8 +213,30 @@ export const server = createServer(async (req, res) => {
         const b = await body(req, 1024), o = (await db.data()).orders.find((x) => x.no === b.no);
         if (!o || !Object.hasOwn(STATUS, b.status)) return json(res, 400, { error: 'bad' });
         const id = await db.live(o.user), text = o.lang === 'en' ? `Order No. ${o.no} ${STATUS[b.status][2]}` : o.lang === 'kz' ? `№${o.no} тапсырыс: ${STATUS[b.status][1]}` : `Заказ №${o.no} ${STATUS[b.status][0]}`;
-        await db.change(o.user, (store) => { store.data.orders.find((x) => x.no === o.no).status = b.status; if (id) store.say(o.user, o.channel, 'bot', text); });
-        if (id) await tell(id, text);
+        // Проверка и запись в одном db.change под блокировкой данных.
+        const result = await db.change(o.user, (store) => {
+          const order = store.data.orders.find((x) => x.no === o.no);
+          if (!order) return { error: 'Заказ недоступен' };
+          let message = text;
+          if (order.limit != null && order.courier > 0 && b.status !== 'cancelled') {
+            if (order.status === 'cancelled') return { error: 'Заказ отменён' };
+            if (order.confirmedFee == null) {
+              if (b.status !== 'cooking' || !Number.isSafeInteger(b.fee) || b.fee < order.courier || order.total + b.fee > order.limit) {
+                return { error: 'Проверьте тариф и лимит. При превышении согласуйте новый заказ в чате.' };
+              }
+              order.confirmedFee = b.fee;
+              message += ` · ${order.total + b.fee} ₸`;
+            } else if (b.status === 'cooking' || b.fee != null) {
+              if (order.status === b.status && order.confirmedFee === b.fee) return {}; // повтор без уведомления
+              return { error: 'Тариф уже подтверждён' };
+            }
+          }
+          order.status = b.status;
+          if (id) store.say(order.user, order.channel, 'bot', message);
+          return { message };
+        });
+        if (result.error) return json(res, 400, result);
+        if (id && result.message) await tell(id, result.message);
         return json(res, 200, { ok: true });
       }
     }

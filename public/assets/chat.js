@@ -3,7 +3,9 @@ const UI = { // подписи интерфейса: русский, қазақ�
   add: ['Добавить', 'Қосу', 'Add'], pick: ['Выбрать', 'Таңдау', 'Choose'], inOrder: ['В заказе', 'Тапсырыста', 'In order'], hot: ['Острое', 'Ащы', 'Spicy'], count: ['вариантов: ', 'нұсқа: ', 'options: '], all: ['Показать все', 'Барлығын көрсету', 'Show all'], close: ['Закрыть', 'Жабу', 'Close'],
   less: ['Меньше', 'Азайту', 'Less'], more: ['Больше', 'Көбейту', 'More'], remove: ['Убрать', 'Алып тастау', 'Remove'], order: ['Ваш заказ', 'Тапсырысыңыз', 'Your order'], orderNo: ['Заказ №', 'Тапсырыс №', 'Order No. '], empty: ['Пока пусто. Напишите, чего хочется, и выберите блюдо.', 'Әзірге бос. Не қалайтыныңызды жазып, тағам таңдаңыз.', 'Nothing here yet. Tell the guide what you feel like and choose a dish.'],
   sent: ['Передан оператору. Статус придёт в чат.', 'Операторға жіберілді. Мәртебесі чатқа келеді.', 'Sent to the operator. Status updates will come to the chat.'], freeCity: ['Доставка по городу бесплатная', 'Қала ішінде жеткізу тегін', 'City delivery is free'], freeFar: ['Доставка за город бесплатная', 'Қала сыртына жеткізу тегін', 'Delivery outside the city is free'], leftCity: ['Ещё # до бесплатной доставки по городу', 'Қала ішіндегі тегін жеткізуге дейін #', '# more for free city delivery'], leftFar: ['Ещё # до бесплатной доставки за город', 'Қала сыртына тегін жеткізуге дейін #', '# more for free delivery outside the city'],
-  total: ['Итого', 'Барлығы', 'Total'], guests: ['Гостей: ', 'Қонақ: ', 'Guests: '], budget: ['Бюджет ', 'Бюджет ', 'Budget '], delivery: ['Доставка', 'Жеткізу', 'Delivery'], pickup: ['Самовывоз', 'Өзі алып кету', 'Pickup'], go: ['Оформить заказ', 'Рәсімдеу', 'Place order'], goText: ['Оформить', 'Рәсімдеу', 'Place order'], typing: ['Гид печатает', 'Гид жазып жатыр', 'The guide is typing'], error: ['Ошибка, попробуйте ещё раз.', 'Қате, қайталап көріңіз.', 'Something went wrong, please try again.'],
+  message: ['Сообщение', 'Хабарлама', 'Message'],
+  from: ['С доставкой от ', 'Жеткізумен кемінде ', 'With delivery from '], limit: ['Лимит ', 'Шек ', 'Limit '],
+  total: ['За блюда', 'Тағамдар', 'Food subtotal'], guests: ['Гостей: ', 'Қонақ: ', 'Guests: '], budget: ['Бюджет ', 'Бюджет ', 'Budget '], delivery: ['Доставка', 'Жеткізу', 'Delivery'], pickup: ['Самовывоз', 'Өзі алып кету', 'Pickup'], go: ['Оформить заказ', 'Рәсімдеу', 'Place order'], goText: ['Оформить', 'Рәсімдеу', 'Place order'], typing: ['Гид печатает', 'Гид жазып жатыр', 'The guide is typing'], error: ['Ошибка, попробуйте ещё раз.', 'Қате, қайталап көріңіз.', 'Something went wrong, please try again.'],
   offline: ['Нет связи с сервером. Проверьте интернет и отправьте ещё раз.', 'Сервермен байланыс жоқ. Интернетті тексеріп, қайта жіберіңіз.', 'No connection to the server. Check your internet and send it again.'],
 };
 Object.assign(UI, {
@@ -201,9 +203,10 @@ function cart(c) {
     if (c.type !== 'pickup' && !c.no) { const far = c.zone === 'suburb' ? 'Far' : 'City'; box.append(el('div', 'pt-3', track(g), el('p', 'text-[14px] text-mut mt-1.5', g.total >= g.free ? t('free' + far) : t('left' + far).replace('#', money(g.free - g.total))))); }
   });
   box.append(el('div', 'flex justify-between text-xl font-bold tabular-nums pt-4', el('span', '', t('total')), el('span', '', money(sum))));
-  const facts = [['users', c.people && t('guests') + c.people], ['wallet', c.budget && t('budget') + money(c.budget)], [c.type === 'pickup' ? 'store' : 'bike', c.type && t(c.type)], ['map-pin', c.address], ['clock', c.when]].filter((f) => f[1]);
+  if (c.type === 'delivery' && c.minimum != null) box.append(el('p', 'font-semibold', t('from') + money(c.minimum)));
+  const facts = [['users', c.people && t('guests') + c.people], ['wallet', c.limit != null ? t('limit') + money(c.limit) : c.budget && t('budget') + money(c.budget)], [c.type === 'pickup' ? 'store' : 'bike', c.type && t(c.type)], ['map-pin', c.address], ['clock', c.when]].filter((f) => f[1]);
   if (facts.length) box.append(el('ul', 'grid gap-2 mt-4 pt-4 border-t border-line text-[15px]', ...facts.map(([n, t]) => el('li', 'flex gap-2.5 text-ink', icon(n, 'i text-link'), el('span', 'min-w-0 wrap-anywhere', t)))));
-  if (!c.no && c.step === 'offer') box.append(button('btn-main w-full mt-5', () => send(t('goText')), t('go')));
+  if (!c.no && c.step === 'offer' && !(c.limit != null && c.minimum > c.limit)) box.append(button('btn-main w-full mt-5', () => send(t('goText')), t('go')));
   mini.hidden = false; mini.replaceChildren(el('span', 'flex items-center gap-2.5 w-full min-w-0', icon('shopping-bag', 'i text-saf'), el('span', 'truncate', c.no ? t('orderNo') + c.no : c.groups.map((g) => g.restaurant).join(' + ')), el('span', 'ml-auto tabular-nums', money(sum)), icon('chevron-right')));
 }
 function sheet(open) { const a = $('cart'), was = a.classList.contains('open'); a.classList.toggle('open', open); document.querySelector('main').inert = open; document.querySelector('header').inert = open; if (open) a.querySelector('.step')?.focus(); else if (was) $('mini').focus({ preventScroll: true }); }
@@ -263,7 +266,13 @@ if (navigator.mediaDevices?.getUserMedia && window.MediaRecorder) $('mic').oncli
 // сначала появление (0-39), потом бесконечная петля (40-111). Прозрачность и точная стыковка работают во всех браузерах.
 const guide = (() => {
   const IN = 40, LOOP = 72, FPS = 24, still = el('img', 'still'), c = el('canvas'), box = el('div', 'guide', still, c); box.setAttribute('aria-hidden', 'true'); still.alt = '';
-  still.src = '/assets/hero.webp'; still.hidden = true;
+  still.src = '/assets/hero.webp';
+  const net = navigator.connection;
+  if (calm.matches || net?.saveData || ['slow-2g', '2g', '3g'].includes(net?.effectiveType)) {
+    c.hidden = true;
+    return box;
+  }
+  still.hidden = true;
   const frames = []; let last = 0, at = 0, shown = -1, wait = false; const g = c.getContext('2d');
   const draw = async (i) => { wait = true; try { const b = await createImageBitmap(frames[i]); if (c.width !== b.width) { c.width = b.width; c.height = b.height; } g.clearRect(0, 0, c.width, c.height); g.drawImage(b, 0, 0); b.close(); shown = i; still.hidden = true; } catch { /* кадр пропускаем */ } wait = false; };
   const tick = (now) => {
@@ -334,7 +343,7 @@ $('new').onclick = () => { if (!busy && !rec) hello(); };
 const place = (r, before) => button('row hover:bg-card!', () => { before?.(); openPlace(r); }, badge(r.name), el('div', 'min-w-0', el('b', 'block leading-snug', r.name), el('span', 'block text-[14px] leading-snug text-mut', r.about[L()].split(':')[0]), el('span', `block text-[14px] ${r.open ? 'text-mut' : 'text-bad font-semibold'}`, r.open ? r.hours : `${t('closed')}, ${r.hours}`)));
 function setLang(k) { S.lang = k; save(); if (S.h.length) { cart(S.cart); labels(); } else hello(); }
 function labels() {
-  document.documentElement.lang = S.lang === 'kz' ? 'kk' : S.lang || 'ru'; $('newT').textContent = t('fresh'); $('rsT').textContent = $('placesT').textContent = t('rests'); $('prefsB').setAttribute('aria-label', t('prefs')); themes(); $('t').placeholder = t(innerWidth < 480 ? 'hintS' : 'hint'); $('go').setAttribute('aria-label', t('send')); $('mic').setAttribute('aria-label', t('mic')); $('mic').title = t('mic');
+  document.documentElement.lang = S.lang === 'kz' ? 'kk' : S.lang || 'ru'; $('newT').textContent = t('fresh'); $('rsT').textContent = $('placesT').textContent = t('rests'); $('prefsB').setAttribute('aria-label', t('prefs')); themes(); $('t').setAttribute('aria-label', t('message')); $('cart').setAttribute('aria-label', t('order')); $('t').placeholder = t(innerWidth < 480 ? 'hintS' : 'hint'); $('go').setAttribute('aria-label', t('send')); $('mic').setAttribute('aria-label', t('mic')); $('mic').title = t('mic');
   segment($('lang'), LANGS, S.lang || 'ru', setLang);
   if (!rests.length) return; $('openNow').textContent = t('openNow').replace('#', rests.filter((r) => r.open).length);
   $('rs').replaceChildren(...rests.map((r) => place(r)));

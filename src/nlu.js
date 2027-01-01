@@ -225,7 +225,7 @@ export function findDish(clause, rest, opts = {}) {
 for (const w of ['корзина', 'корзине', 'корзину', 'корзины', 'изменить', 'измени', 'диабет', 'диабета', 'диабетом']) STOP.add(w);
 
 // Казахские кнопки бота. Ключ нормализован, поэтому «расимдеу» без казахских букв тоже подходит
-export const KZ_BUTTONS = { 'Рәсімдеу': 'Оформить', 'Рәсімдейміз': 'Оформить', 'Рәсімдеңіз': 'Оформить', 'Иә, рәсімдеу': 'Да, оформить', 'Өзгерту': 'Изменить', 'Бас тарту': 'Отменить', 'Иә, қосыңыз': 'Да, добавить', 'Қоспай-ақ': 'Без добавок', 'Қосымшасыз': 'Без добавок', 'Керек емес': 'Без добавок', 'Тағы қосу': 'Добавить ещё', 'Басқа нұсқа': 'Другой вариант', 'Екінші нұсқа': 'Второй вариант', 'Басқа': 'Другое', 'Жоқ, басқа': 'Нет, другое', 'Басқа бюджет': 'Другой бюджет', 'Басқа уақыт': 'Другое время', 'Операторды шақыру': 'Позвать оператора',
+export const KZ_BUTTONS = { 'Арзанырақ': 'Дешевле', 'Рәсімдеу': 'Оформить', 'Рәсімдейміз': 'Оформить', 'Рәсімдеңіз': 'Оформить', 'Иә, рәсімдеу': 'Да, оформить', 'Өзгерту': 'Изменить', 'Бас тарту': 'Отменить', 'Иә, қосыңыз': 'Да, добавить', 'Қоспай-ақ': 'Без добавок', 'Қосымшасыз': 'Без добавок', 'Керек емес': 'Без добавок', 'Тағы қосу': 'Добавить ещё', 'Басқа нұсқа': 'Другой вариант', 'Екінші нұсқа': 'Второй вариант', 'Басқа': 'Другое', 'Жоқ, басқа': 'Нет, другое', 'Басқа бюджет': 'Другой бюджет', 'Басқа уақыт': 'Другое время', 'Операторды шақыру': 'Позвать оператора',
   'Жеткізу': 'Доставка', 'Өзім алып кетемін': 'Самовывоз', 'Өзі алып кету': 'Самовывоз', 'Қала іші': 'По городу', 'Қала сырты': 'За город', 'Тезірек': 'Как можно скорее', 'Қолма-қол': 'Наличные', 'Ащы': 'Острое', 'Ащы емес': 'Неострое', 'Бәрібір': 'Без разницы', 'Бір адамға': 'На одного', 'Екі адамға': 'На двоих', 'Төрт адамға': 'На четверых', 'Бір адамға, ащы емес': 'На одного, неострое', 'Екі адамға, ащы емес': 'На двоих, неострое', '5 000 ₸ дейін': 'До 5 000 ₸', '10 000 ₸ дейін': 'До 10 000 ₸', '5 000 ₸ дейін бірдеңе': 'Что-нибудь до 5 000 ₸',
   'Қазақ асы': 'Казахская кухня', 'Қандай мейрамханалар бар?': 'Какие есть рестораны?', 'Азиялық': 'Азиатская', 'Қазақ': 'Казахская', 'Түрік': 'Турецкая', 'Тапсырысым қайда?': 'Где мой заказ?', 'Жаңа тапсырыс': 'Новый заказ', 'Иә': 'Да', 'Жоқ': 'Нет' };
 const keyKz = (x) => norm(String(x).replace(/\s+/g, ' ').trim()).replace(/[.!?]+$/, ''), KZ_BACK = new Map(Object.entries(KZ_BUTTONS).map(([k, v]) => [keyKz(k), v]));
@@ -234,7 +234,8 @@ export function parse(raw0, ctx = {}) {
   // английская фраза, где кириллицей только «тенге»: иначе она не считалась английской и терялось «not spicy»
   if (/[a-z]{2,}\s+[a-z]{2,}/i.test(raw0) && !/[а-яёәғқңөұүһі]/i.test(String(raw0).replace(/(?:тенге|теңге|тг)/gi, ''))) raw0 = String(raw0).replace(/(?:тенге|теңге|тг)/gi, 'tenge');
   const button = KZ_BACK.get(keyKz(raw0)); if (button) return Object.assign(parse(button, ctx), { raw: String(raw0).trim().slice(0, 1000), kz: 3, ru: 0, en: 0 });
-  const en = fromEn(raw0, ctx), raw = en ? en.text : raw0; // английскую фразу читаем тем же разбором
+  // В составе лимита «delivery fee» не является вопросом о тарифе.
+  const en = fromEn(String(raw0).replace(/\b(including|with) (?:the )?(delivery|shipping|courier) (?:fee|cost)\b/gi, '$1 $2'), ctx), raw = en ? en.text : raw0; // английскую фразу читаем тем же разбором
   // «что-нибудь ташкентское» это кухня, а не «Айс-ти ташкентский»
   const src = String(raw).replace(/((?:ч[её]го|что|че|чё)[\s-]*(?:нибудь|нить|то|либо)\s+)(?:по-)?ташкентск[а-я]*/gi, '$1узбекское').replace(/\s+/g, ' ').trim().slice(0, 1000);
   let s = norm(src);
@@ -301,9 +302,22 @@ export function parse(raw0, ctx = {}) {
   if (Object.keys(tm).length && !(tm.day === 0 && Object.keys(tm).length === 1)) p.time = tm;
   if (p.time && p.time.h == null) { const d = p.n.match(re(`<(${partR})~`, '')); if (d && !p.time.in && !p.time.asap) p.time.partOnly = PART[d[1]]; }
 
+  // «қоса» относится к доставке, иначе нечёткий поиск находит «Кос табак».
+  const source = norm(String(raw0).slice(0, 1000)).replace(/\s+/g, ' ');
+  const kzTotal = take(/жеткизу(?:ди|мен)?\s+(?:акысымен\s+бирге|коса|косканда|бирге)/g);
+  const ruTotal = /(?:включая|с учетом) (?:стоимост[ьи] )?(?:доставк|курьер)|(?:доставка|курьер) (?:включен|входит в бюджет)/.test(source);
+  const enTotal = /including (?:the )?(?:delivery|courier|shipping)|with (?:the )?(?:delivery|courier|shipping) (?:fee|cost)|(?:delivery|courier|shipping)(?: fee| cost)? included/.test(source);
+  // «Да, с доставкой» выбирает способ получения и не меняет прежний бюджет.
+  const withAmount = /(?:\d{3,}|\d+ ?(?:тенге|тг|₸|kzt|tenge)),? (?:(?:вместе )?с (?:доставкой|курьером)|жеткизумен|with delivery)/.test(source);
+  if (kzTotal || ruTotal || withAmount || enTotal) {
+    p.allIn = !/(?:на еду|на блюда|только блюда|без учета доставки|food only|excluding delivery|тек тагам)/.test(source);
+    if (p.allIn) take(/строго|включая|вместе с |с учетом|входит в бюджет|strictly|including|included/g);
+    p.exclusive = /strictly under|strictly below|строго меньше/.test(source);
+  }
   // получение и зона
   take('<(?:самовывоз[а-я]*|сам[аи]?\\s+(?:за)?бер[а-я]*|сам[аи]?\\s+забер[а-я]*|забер[уе][а-я]*|забира[а-я]*|навынос|с\\s+собой|озим\\s+алып\\s+кет[а-я]*|алып\\s+кет[а-я]*|озим\\s+алам[а-я]*|озимиз\\s+алам[а-я]*|pickup)~', () => { p.type = 'pickup'; });
   take('<(?:доставк[а-я]*|доставьте|доставить|доставите|привез[а-я]*|курьер[а-я]*|жеткиз[а-я]*|на\\s+дом|уйге\\s+(?:жеткиз[а-я]*|алып\\s+кел[а-я]*)|delivery)~', () => { p.type ??= 'delivery'; });
+  if (p.allIn) p.type ??= 'delivery';
   const suburb = 'нур\\s*-?\\s*сит[а-я]*|келешек[а-я]*|заречн[а-я]*|пригород[а-я]*|нур\\s*-?\\s*city|nur\\s*-?\\s*city';
   if (has(`<(?:${suburb})~`)) { p.zone = 'suburb'; p.zoneName = p.n.match(re(`<(?:${suburb})~`, ''))[0]; }
   take('<(?:за\\s*-?\\s*город(?:ом|а|н[а-я]*)?|пригород[а-я]*|кала\\s+(?:сырт[а-я]*|маны[а-я]*)|каланын\\s+сырт[а-я]*)~', () => { p.zone = 'suburb'; });
@@ -326,7 +340,8 @@ export function parse(raw0, ctx = {}) {
     const seg = s.slice(a, b); if (!seg.trim()) continue;
     const sm = src.slice(a, b).match(streetNo);
     const addrLike = strongAddr.test(seg) || ((addrOpen || p.zoneName || ctx.await?.includes('address')) && re(ADDR, '').test(seg));
-    const free = (ctx.await?.includes('address') || ctx.await?.includes('type') || p.type === 'delivery') && !p.want0 && /[а-яa-z]{3,}/.test(seg) && /\d/.test(seg) && !re('<(?:человек|чел|тг|тенге|тыс|порц[а-я]*|шт|адам[а-я]*|киси[а-я]*|добав[а-я]*|убер[а-я]*|нас)~|₸', '').test(seg);
+    const budgetPart = p.allIn && /(?:до|бюджет|строго|включая|аспасын|дейин|including|under|limit|тенге|₸)|\d{4}/.test(seg);
+    const free = !budgetPart && (ctx.await?.includes('address') || ctx.await?.includes('type') || p.type === 'delivery') && !p.want0 && /[а-яa-z]{3,}/.test(seg) && /\d/.test(seg) && !re('<(?:человек|чел|тг|тенге|тыс|порц[а-я]*|шт|адам[а-я]*|киси[а-я]*|добав[а-я]*|убер[а-я]*|нас)~|₸', '').test(seg);
     if (addrLike || (free && !findDish(seg)?.items) || (addrOpen && /^\s*\d+[а-я]?(?:\/\d+)?\s*$/.test(seg))) {
       const from = addrLike && !ctx.await?.includes('address') ? Math.max(0, seg.search(strongAddr)) : 0;
       let start = a + (from > 0 && re(strongAddr.source, '').test(seg) ? from : 0);
@@ -542,7 +557,7 @@ export function parse(raw0, ctx = {}) {
 }
 // Модель пересказала фразу. Всё, что связано с безопасностью и деньгами, берём из слов самого гостя.
 export function mergeParsed(own, model) {
-  const m = { ...model, raw: own.raw, kz: own.kz, ru: own.ru, en: own.en };
+  const m = { ...model, allIn: own.allIn, exclusive: own.exclusive, raw: own.raw, kz: own.kz, ru: own.ru, en: own.en };
   for (const k of ['exclude', 'allergens', 'avoid', 'unknownIng']) m[k] = [...new Set([...own[k], ...model[k]])];
   for (const k of ['budget', 'people', 'spicy', 'kids', 'vegCount', 'time', 'type', 'zone', 'address', 'pay']) if (own[k] != null) m[k] = own[k];
   for (const k of ['allergy', 'veg', 'vegan', 'kidsMentioned', 'injection', 'discount', 'card', 'pregnant', 'health', 'perPerson', 'greet']) m[k] = own[k] || model[k];
