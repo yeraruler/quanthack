@@ -207,7 +207,7 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
     if (q.allergy || q.allergens?.length) n.push('АЛЛЕРГИЯ' + (q.allergens?.length ? ': ' + q.allergens.map((k) => INGN(k, 'ru')).join(', ') : ''));
     if (q.exclude?.length) n.push('без: ' + q.exclude.map((k) => INGN(k, 'ru')).join(', '));
     if (q.veg) n.push(q.vegan ? 'веганское' : 'вегетарианское' + (q.vegCount ? ` на ${q.vegCount}` : ''));
-    if (q.spicy === false) n.push('неострое');
+    if (q.spicy === false) { n.push('неострое'); if (s.cart.some(({ id }) => /остр|перец|перч|чили/i.test(BY_ID[id]?.spiciness_note || '') && /пода|отдель|соус/i.test(BY_ID[id]?.spiciness_note || ''))) n.push('без острого перца и острых соусов, уточнить у кухни'); }
     for (const x of s.cart) if (BY_ID[x.id].conflict) n.push(`${ru ? nameRu(BY_ID[x.id]) : title(BY_ID[x.id])}: название и описание на сайте расходятся, уточнить`);
     return [...new Set([...n, ...s.notes])];
   };
@@ -896,6 +896,12 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
       const c = RESTAURANTS.map((r) => r.name).map((r) => [open.filter((x) => x.items.some((m) => m.restaurant === r)).length + (servable(r, qNow(), now) ? 0.5 : 0) + open.filter((x) => x.items.some((m) => m.restaurant === r && FIRST.has(m.id))).length * 0.2 + (open.some((x) => x.items.some((m) => m.restaurant === r && STAR.has(m.id))) ? 0.1 : 0), r]).sort((a, b) => b[0] - a[0])[0];
       if (c[0] >= 1) prefer = c[1];
     }
+    // При строгом общем лимите не подменяем обычный плов донером с турецким рисом («пилав»).
+    // Старый режим обычной рекомендации сохраняется; точную позицию гость по-прежнему может выбрать сам.
+    if (q.limit != null) for (const x of p.dishes) if (x.fam === 'plov' && !x.strong && !x.rest && !x.missing.length) {
+      const fit = x.items.filter((m) => /плов/.test(m.nameN));
+      if (fit.length) { x.items = fit; x.pool = x.pool.filter((m) => /плов/.test(m.nameN)); }
+    }
     // «шашлык на 10 человек»: собираем разные виды, салаты и хлеб, а не десять одинаковых порций
     const one = p.dishes.length === 1 && !adding ? p.dishes[0] : null;
     // «что-нибудь мясное» при небольшом бюджете: стейки и кебабы не подходят по цене, берём любое горячее с мясом
@@ -907,7 +913,7 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
       const f = FAM_BY[one.fam], first = defaultItem(one.items, qNow(), now, one.rest);
       if (first.kind === 'main') {
         const rs = [...new Set([first.restaurant, ...one.items.map((m) => m.restaurant)])].filter((r) => !one.rest || r === one.rest);
-        const r = recommend({ ...qNow(), restaurant: null, cuisine: null, only: rs.map((x) => [x, wideMeat ? meaty : f.test]), strict: true }, now);
+        const r = recommend({ ...qNow(), restaurant: null, cuisine: null, only: rs.map((x) => [x, wideMeat ? meaty : (q.limit != null && one.fam === 'plov' && !one.rest ? (m) => /плов/.test(m.nameN) : f.test)]), strict: true }, now);
         if (r.options[0]) { log('queries', f.ru); present(r.options[0], r.options[1]); s.choice = null; s.topicFam = { ...one }; window_(cap(L(f.ru, f.kz)), variants(one, first)); return p.type || p.address ? proceed() : done(); }
       }
     }
@@ -962,11 +968,21 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
       if (hot > 1 && !x.qty && n > 1 && it.kind === 'main' && it.servings === 1) qty = Math.ceil(n / hot);
       if (it.big && n > 1 && !x.qty) qty = Math.ceil(n / 4);
       if (it.servings > 1 && !x.qty) qty = Math.max(1, Math.ceil(n / it.servings));
-      // выбранное блюдо дороже бюджета: берём то же, но подешевле, до того как назвать ресторан
-      if (p.dishes.length === 1 && !adding && q.budget && it.price * qty > q.budget) {
-        const fit = x.items.filter((m) => (!x.rest || m.restaurant === x.rest) && allowed(m, q) && servable(m.restaurant, qNow(), now) && m.servings === 1 && !['combo', 'company'].includes(m.kind) && m.price * qty <= q.budget);
+      // Для общего запроса (не выбранной вручную позиции) сравниваем полную сумму сразу.
+      // Точное блюдо/добавление не заменяем молча; существующая блокировка до оформления остаётся.
+      const familyLimit = p.dishes.length === 1 && !adding && x.fam && !x.strong && !p.picked && q.limit != null;
+      const unitCart = (m) => [{ id: m.id, qty }];
+      if (p.dishes.length === 1 && !adding && ((q.budget && it.price * qty > q.budget) || (familyLimit && overLimit(unitCart(it))))) {
+        const fit = x.items.filter((m) => (!x.rest || m.restaurant === x.rest) && allowed(m, q) && servable(m.restaurant, qNow(), now) && m.servings === 1 && !['combo', 'company'].includes(m.kind) && (!q.budget || m.price * qty <= q.budget) && (!familyLimit || !overLimit(unitCart(m))));
         const rank = (m) => (m.conflict ? 0 : 2) + (m.restaurant === it.restaurant ? 1 : 0);
-        it = fit.sort((a, b) => rank(b) - rank(a) || b.price - a.price)[0] || it;
+        const better = fit.sort((a, b) => rank(b) - rank(a) || b.price - a.price)[0];
+        if (better) it = better;
+        else if (familyLimit && overLimit(unitCart(it))) {
+          s.cart = []; s.pending = null; s.choice = null; s.step = 'idle'; s.await = []; s.topicFam = null;
+          say(`Под лимит ${money(q.limit)} с доставкой для этого запроса подходящий вариант не нашёл. Выберите другое блюдо, самовывоз или помощь оператора.`, `Бұл сұранысқа жеткізумен ${money(q.limit)} шегіне сай нұсқа таппадым. Басқа тағам, өзіңіз алып кету немесе оператор көмегін таңдаңыз.`);
+          btn(['Другой вариант', 'Басқа нұсқа'], ['Самовывоз', 'Өзім алып кетемін'], ['Позвать оператора', 'Операторды шақыру']);
+          return done();
+        }
       }
       if (qty > MAXQ) { store?.request({ user: s.mask, type: 'большой заказ', text: `${nameRu(it)} × ${qty}` }); notes.push(L(`${qty} порций сразу оформить не могу, передал запрос оператору. Сам могу до ${MAXQ}: ${nm(it)} по ${money(it.price)}.`, `${qty} порцияны бірден рәсімдей алмаймын, операторға жеткіздім. Өзім ${MAXQ} порцияға дейін: ${nm(it)}, ${money(it.price)}.`), L(`Оформить ${MAXQ} порций?`, `${MAXQ} порция рәсімдейін бе?`)); s.sub = { k: 'add', id: it.id, qty: MAXQ }; continue; }
       add.push({ id: it.id, qty, set: (!!x.qty || !!p.people) && p.op !== 'add' });
