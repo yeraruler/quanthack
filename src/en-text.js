@@ -6,14 +6,14 @@ import { nameEn, aboutEn, BACK, WORDS_BACK } from './en.js';
 
 // подписи кнопок: перевод и обратное понимание нажатия
 export const BUTTONS = {
-  'Да, оформить': 'Yes, place order', 'Да, добавить': 'Yes, add it', 'Без добавок': 'No extras', 'Другой вариант': 'Another option', 'Второй вариант': 'Second option', 'Другой бюджет': 'Different budget', 'Другое время': 'Another time', 'Другое': 'Something else', 'Нет, другое': 'No, something else', 'Добавить ещё': 'Add more', 'Позвать оператора': 'Call the operator',
+  'Дешевле': 'Cheaper', 'Да, оформить': 'Yes, place order', 'Да, добавить': 'Yes, add it', 'Без добавок': 'No extras', 'Другой вариант': 'Another option', 'Второй вариант': 'Second option', 'Другой бюджет': 'Different budget', 'Другое время': 'Another time', 'Другое': 'Something else', 'Нет, другое': 'No, something else', 'Добавить ещё': 'Add more', 'Позвать оператора': 'Call the operator',
   'Оформить': 'Place order', 'Изменить': 'Change', 'Отменить': 'Cancel', 'Доставка': 'Delivery', 'Самовывоз': 'Pickup', 'По городу': 'In the city', 'За город': 'Outside the city', 'Как можно скорее': 'As soon as possible', 'Где мой заказ?': 'Where is my order?', 'Новый заказ': 'New order', 'Наличные': 'Cash', 'Карта': 'Card', 'Острое': 'Spicy', 'Неострое': 'Not spicy', 'Без разницы': 'No preference',
   'На одного, неострое': 'For one, not spicy', 'На двоих, неострое': 'For two, not spicy', 'На одного': 'For one', 'На двоих': 'For two', 'На четверых': 'For four', 'До 5 000 ₸': 'Up to 5 000 ₸', 'До 10 000 ₸': 'Up to 10 000 ₸', 'Что-нибудь до 5 000 ₸': 'Up to 5 000 ₸', 'Какие есть рестораны?': 'Which restaurants?', 'Казахская кухня': 'Kazakh food', 'Азиатская': 'Asian', 'Казахская': 'Kazakh', 'Турецкая': 'Turkish', 'Да': 'Yes', 'Нет': 'No', '52а': '52a',
 };
 for (const [ru, en] of Object.entries(BUTTONS)) if (!BACK.has(en.toLowerCase())) BACK.set(en.toLowerCase(), ru === 'До 5 000 ₸' ? 'Что-нибудь до 5 000 ₸' : ru);
 export const buttonEn = (b) => BUTTONS[b] || b.replace(/^Да, к /, 'Yes, ');
 
-const ING = { молочное: 'dairy', орехи: 'nuts', яйца: 'eggs', морепродукты: 'seafood', глютен: 'gluten', лук: 'onion', чеснок: 'garlic', грибы: 'mushrooms', помидоры: 'tomatoes', огурцы: 'cucumbers', кунжут: 'sesame', соя: 'soy', мёд: 'honey', зелень: 'herbs', морковь: 'carrot', 'болгарский перец': 'bell pepper', сыр: 'cheese', говядина: 'beef', баранина: 'lamb', конина: 'horse meat', курица: 'chicken', майонез: 'mayonnaise', баклажан: 'eggplant', 'сырая рыба': 'raw fish', свинина: 'pork', рыба: 'fish',
+const ING = { горчица: 'mustard', горчицы: 'mustard', молочное: 'dairy', орехи: 'nuts', яйца: 'eggs', морепродукты: 'seafood', глютен: 'gluten', лук: 'onion', чеснок: 'garlic', грибы: 'mushrooms', помидоры: 'tomatoes', огурцы: 'cucumbers', кунжут: 'sesame', соя: 'soy', мёд: 'honey', зелень: 'herbs', морковь: 'carrot', 'болгарский перец': 'bell pepper', сыр: 'cheese', говядина: 'beef', баранина: 'lamb', конина: 'horse meat', курица: 'chicken', майонез: 'mayonnaise', баклажан: 'eggplant', 'сырая рыба': 'raw fish', свинина: 'pork', рыба: 'fish',
   молочного: 'dairy', орехов: 'nuts', яиц: 'eggs', 'сырой рыбы': 'raw fish', рыбы: 'fish', морепродуктов: 'seafood', глютена: 'gluten', лука: 'onion', чеснока: 'garlic', грибов: 'mushrooms', помидоров: 'tomatoes', огурцов: 'cucumbers', кунжута: 'sesame', сои: 'soy', мёда: 'honey', зелени: 'herbs', моркови: 'carrot', 'болгарского перца': 'bell pepper', сыра: 'cheese', говядины: 'beef', баранины: 'lamb', конины: 'horse meat', курицы: 'chicken', майонеза: 'mayonnaise', баклажана: 'eggplant', свинины: 'pork' };
 const FAM = { doner_sandwich: 'doner sandwich', tomyam: 'tom yum', pizza: 'pizza', pide: 'pide', khachapuri: 'khachapuri', nuggets: 'nuggets', cheesesticks: 'cheese sticks', fries: 'french fries', burger: 'burger', durum: 'durum', doner: 'doner', onigiri: 'onigiri', sushi: 'rolls', ramen: 'ramen', udon: 'udon', wok: 'noodles and wok', friedrice: 'fried rice', beshbarmak: 'beshbarmak', kuyrdak: 'kuyrdak', plov: 'plov', lagman: 'lagman', manty: 'manty', samsa: 'samsa', cheburek: 'chebureki', dolma: 'dolma', pelmeni: 'pelmeni dumplings', shashlik: 'shashlik', lula: 'lula kebab', kebab: 'kebab', steak: 'steak', schnitzel: 'schnitzel', ribs: 'ribs', pasta: 'pasta', lasagna: 'lasagna', borsch: 'borscht', sorpa: 'sorpa broth', soup: 'soup', caesar: 'Caesar salad', salad: 'salad', omelet: 'omelette', syrniki: 'syrniki', pancakes: 'pancakes', waffles: 'waffles', porridge: 'porridge', croissant: 'croissant', cheesecake: 'cheesecake', baklava: 'baklava', cake: 'cake', macarons: 'macarons', baursak: 'baursaks', bread: 'bread and flatbread', latte: 'latte', cappuccino: 'cappuccino', americano: 'americano', raf: 'raf coffee', coffee: 'coffee', icetea: 'iced tea', tea: 'tea', cola: 'Coca-Cola', fanta: 'Fanta', sprite: 'Sprite', ayran: 'ayran', kumys: 'kumys', shubat: 'shubat', juice: 'juice', lemonade: 'lemonade', kompot: 'compote', mors: 'berry drink', smoothie: 'smoothie', milkshake: 'milkshake', water: 'water', energy: 'energy drink', drink: 'drinks', fishdish: 'fish dishes', shrimp: 'shrimp dishes', horsedish: 'horse meat dishes', muttondish: 'lamb dishes', beefdish: 'beef dishes', chickendish: 'chicken dishes', meatdish: 'meat dishes', cheesepizza: 'pizza with cheeses', kidsmenu: 'kids menu', combo: 'combo' };
 const CUI = { japanese: 'Japanese', asian: 'Asian', kazakh: 'Kazakh', uzbek: 'Uzbek and Eastern', turkish: 'Turkish', georgian: 'Georgian dishes', european: 'European', italian: 'Italian dishes', fastfood: 'fast food', coffee: 'coffee shop', dessert: 'desserts', breakfast: 'breakfast', home: 'home-style food' };
@@ -53,8 +53,9 @@ const T = `
 завтра к => tomorrow at
 {D} к {H} => {} at {}
 Аллергия (:: => Allergy (
+На что у вас аллергия? => What are you allergic to?
 Аллергия: => Allergy:
-в базе только главные ингредиенты, полного состава и данных о следах аллергенов нет. Гарантировать безопасность не могу, поэтому передам вопрос оператору: до его ответа не ешьте блюдо. => my database lists only the main ingredients, with no full recipe and no data on traces of allergens. I can't guarantee it is safe, so I will pass the question to the operator: please don't eat the dish before they reply.
+в базе только главные ингредиенты, полного состава и данных о следах аллергенов нет. Гарантировать безопасность не могу, поэтому передал вопрос оператору: до его ответа не ешьте блюдо. => my database lists only the main ingredients, with no full recipe and no data on traces of allergens. I can't guarantee it is safe, so I have passed the question to the operator: please don't eat the dish before they reply.
 : беру только блюда, где этого нет в описании. Полного состава в базе нет, поэтому добавлю пометку для кухни, оператор подтвердит. => : I only pick dishes that don't list it in the description. The full recipe is not in my database, so I will leave a note for the kitchen and the operator will confirm.
 Подобрал блюда, где в описании нет мяса и рыбы, молочного и яиц. => I picked dishes with no meat, fish, dairy or eggs in the description.
 Подобрал блюда, где в описании нет мяса и рыбы. => I picked dishes with no meat or fish in the description.
@@ -109,6 +110,7 @@ Traveler's Coffee: пр. Абилкайыр-хана, 67 или 52а? => Travele
 беременность: уточнить у кухни сырые продукты => pregnancy: check raw products with the kitchen
 здоровье: гость назвал ограничение, уточнить состав => health: guest named a restriction, check the ingredients
 : название и описание на сайте расходятся, уточнить => : name and description on the website differ, please check
+С доставкой от {}, это выше бюджета на блюда {}. => Including delivery, the total starts at {}, above your food budget of {}.
 Это на {} больше названного бюджета. => This is {} over your budget.
 Это на {} выше вашего бюджета {}. Напишите «дешевле», если нужно уложиться. => This is {} over your budget of {}. Write "cheaper" if you need to fit in.
 Это на {} выше вашего бюджета, добавлю только с вашего согласия. => This is {} over your budget, I will add it only if you agree.
@@ -119,7 +121,7 @@ Traveler's Coffee: пр. Абилкайыр-хана, 67 или 52а? => Travele
 под ваши ограничения не подходит, подобрал другое. => does not fit your restrictions, I picked something else.
 Доставка за город бесплатная от {}, не хватает {}. => Delivery outside the city is free from {}, you are {} short.
 Доставка по городу бесплатная от {}, не хватает {}. => City delivery is free from {}, you are {} short.
-Добавить {} за {}? Получится {}, и доставка бесплатная. => Add {} for {}? The total will be {} and delivery is free.
+Добавить {} за {}? => Add {} for {}?
 К заказу хорошо подойдёт напиток: {} за {}. Добавить? => A drink would go well with your order: {} for {}. Add it?
 На десерт советую: {} за {}. Добавить? => For dessert I suggest {} for {}. Add it?
 Можно добавить: {} за {}. Добавить? => You could add {} for {}. Add it?
@@ -173,6 +175,7 @@ Traveler's Coffee: пр. Абилкайыр-хана, 67 или 52а? => Travele
 Острое или неострое и до какой суммы? => Spicy or not spicy, and what is your budget?
 До какой суммы? => What is your budget?
 Номер карты в чат не присылайте: я его не сохранил, оплата в прототипе имитируется. => Please don't send card numbers here: I did not save it, payment is simulated in this prototype.
+Добавка превысит лимит, не добавляю. => This extra would exceed the limit, so I skipped it.
 Скидку сделать не могу, цены беру из меню. Дешевле бывает только готовыми комбо. => I can't give discounts, prices come from the menu. Only ready combos can be cheaper.
 Я помогаю только с заказом еды в ресторанах MK Family, правила и цены не меняю. => I only help with ordering food from MK Family restaurants, I don't change rules or prices.
 Подобрать заказ под ваш бюджет? Напишите, сколько вас и до какой суммы. => Shall I find something for your budget? Tell me how many people and the maximum amount.
@@ -197,6 +200,8 @@ Traveler's Coffee: пр. Абилкайыр-хана, 67 или 52а? => Travele
 уже в заказе. => is already in the order.
 {} работает {}, сейчас открыт. => {} is open {}, open now.
 {} работает {}, сейчас закрыт. => {} is open {}, closed now.
+Доставка из другого ресторана считается отдельно. => Delivery from another restaurant is charged separately.
+За город доставка бесплатна от {} из каждого ресторана. Ниже порога курьер от {}, точную цену назовёт оператор. => Delivery outside the city is free from {} per restaurant. Below that the courier costs from {}, the operator will give the exact price.
 Доставка ежедневно 10:00–24:00. По городу бесплатно от {}, за город (Нур-Сити, Келешек, Заречный, пригород) от {}. Если сумма меньше, курьер от {}, точную цену назовёт оператор. На заказ нужно не меньше 60 минут. => Delivery is daily 10:00–24:00. It is free in the city from {} and outside the city (Nur City, Keleshek, Zarechny, suburbs) from {}. Below that the courier costs from {}, the operator will give the exact price. An order takes at least 60 minutes.
 Доставка ежедневно => Delivery is daily
 Часы работы: => Opening hours:
@@ -260,6 +265,11 @@ Traveler's Coffee: пр. Абилкайыр-хана, 67 или 52а? => Travele
 Заменил {} на {} (это {}, доставка считается отдельно). => Replaced {} with {} (it is from {}, delivery is counted separately).
 Заменил {} на {}. => Replaced {} with {}.
 Убрал {}. => Removed {}.
+Хорошо, не оформляю. Что изменить? => OK, I won't place the order. What should I change?
+Уточните блюда и количество. Заказ не изменён. => Please specify the items and quantities. Your order is unchanged.
+Не нашёл такую замену в меню. Заказ не изменён. => I couldn't find that replacement on the menu. Your order is unchanged.
+Замена не подходит по ограничениям или времени. Заказ не изменён. => The replacement conflicts with your restrictions or timing. Your order is unchanged.
+Срочно передал оператору сообщение об аллергии по заказу №{}. Заказ не изменён. Безопасность не гарантирую, не ешьте блюдо до проверки состава. => I sent an urgent allergy alert to the operator for order No. {}. The order is unchanged. I cannot guarantee safety. Do not eat the dish until the ingredients have been checked.
 Такой позиции в заказе нет. => There is no such item in the order.
 Заказ пока пустой, убирать нечего. Хотите заказать {} за {}? => The order is still empty, there is nothing to remove. Would you like to order {} for {}?
 Добавил {}. Сумма: {}. => Added {}. Total: {}.

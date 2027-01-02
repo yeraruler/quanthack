@@ -25,14 +25,25 @@ function shell() {
 }
 
 // ---------- заказы ----------
-async function setStatus(no, status) { await api('status', { method: 'POST', body: JSON.stringify({ no, status }) }); load(); }
+async function setStatus(o, status) {
+  let fee;
+  if (status === 'cooking' && o.limit != null && o.courier && o.confirmedFee == null) {
+    const input = prompt(`Уточнённая стоимость всех курьеров, от ${money(o.courier)} до ${money(o.limit - o.total)}`);
+    if (input == null) return;
+    fee = Number(input);
+  }
+  const r = await api('status', { method: 'POST', body: JSON.stringify({ no: o.no, status, fee }) });
+  if (!r.ok) alert((await r.json()).error);
+  load();
+}
 function order(o) {
   const next = { new: [['cooking', 'Подтвердить'], ['cancelled', 'Отменить']], cooking: [[o.type === 'delivery' ? 'sent' : 'done', o.type === 'delivery' ? 'Курьер выехал' : 'Выдан']], sent: [['done', 'Доставлен']] }[o.status];
   return card('flex flex-col gap-3', el('div', 'flex items-center gap-3', el('h3', 'font-bold text-lg', '№' + o.no), el('span', 'st ' + o.status, ST[o.status]), el('b', 'ml-auto text-lg tabular-nums', money(o.total))),
+    o.courier > 0 && el('p', 'font-semibold', o.confirmedFee == null ? `С доставкой от ${money(o.minimum)}` : `С доставкой ${money(o.total + o.confirmedFee)}`),
     ...o.groups.map((g) => el('div', '', el('div', 'font-semibold', g.restaurant, el('span', 'font-normal text-mut', g.delivery == null ? '' : g.delivery ? `, курьер от ${money(g.delivery)}` : ', доставка бесплатная')), ...g.items.map((i) => el('div', 'it', el('span', '', `${i.name} × ${i.qty}`), el('span', '', money(i.price * i.qty)))))),
     el('ul', 'grid gap-1.5 text-[15px]', ...[['clock', o.when], [o.type === 'delivery' ? 'map-pin' : 'store', `${o.type === 'delivery' ? 'Доставка' + (o.zone === 'suburb' ? ' за город' : ' по городу') : 'Самовывоз'}: ${o.address}`], ['wallet', PAY[o.pay] || o.pay]].map(([i, t]) => el('li', 'flex gap-2.5', icon(i, 'i text-link'), el('span', 'min-w-0 wrap-anywhere', t)))),
     o.notes.length > 0 && el('p', 'rounded-2xl bg-saf-soft px-4 py-2.5 font-semibold text-[15px]', o.notes.join('; ')),
-    el('div', 'flex flex-wrap gap-2 mt-auto', ...(next || []).map(([s, t], i) => button(i ? 'btn-line' : 'btn-main', () => setStatus(o.no, s), t)), data.chats.some((c) => c.id === o.user) && button('btn-line', () => { view = 'chats'; filter = 'all'; find = ''; pickChat(o.user); }, icon('messages-square'), 'Чат')),
+    el('div', 'flex flex-wrap gap-2 mt-auto', ...(next || []).map(([s, t], i) => button(i ? 'btn-line' : 'btn-main', () => setStatus(o, s), t)), data.chats.some((c) => c.id === o.user) && button('btn-line', () => { view = 'chats'; filter = 'all'; find = ''; pickChat(o.user); }, icon('messages-square'), 'Чат')),
     el('p', 'text-[14px] text-mut', `${CH(o.channel)}, ${o.user}, ${day(o.created).toLowerCase()} в ${time(o.created)}`));
 }
 function orders() {
@@ -142,9 +153,15 @@ function bars(title, rows, empty) { const max = Math.max(1, ...rows.map((r) => r
 function stats() {
   const act = data.orders.filter((o) => o.status !== 'cancelled'), sum = act.reduce((a, o) => a + o.total, 0), s = data.stats, rest = {};
   act.forEach((o) => o.groups.forEach((g) => { rest[g.restaurant] = (rest[g.restaurant] || 0) + 1; }));
+  const impact = data.extraSummary;
   const facts = [['Заказы', act.length], ['Сумма заказов', money(sum)], ['Средний чек', act.length ? money(Math.round(sum / act.length)) : 'нет данных'], ['Диалоги', s.dialogs], ['Допродажа принята', s.upsellShown ? `${s.upsellTaken} из ${s.upsellShown}` : 'нет данных']];
   return el('div', 'scroll p-4 md:p-7', el('h2', 'text-2xl font-bold mb-5', 'Аналитика'), el('dl', 'flex flex-wrap gap-x-10 gap-y-4 bg-deep text-white rounded-3xl p-6 mb-4', ...facts.map(([n, v]) => el('div', '', el('dt', 'text-[#c9cbcf]', n), el('dd', 'text-2xl font-bold tabular-nums', String(v))))),
-    el('div', 'grid gap-4 md:grid-cols-2 items-start', bars('Искали, но не нашли', data.notFound, 'Пока всё находилось.'), bars('Популярные запросы', data.queries, 'Запросов пока нет.'), bars('Заказы по ресторанам', Object.entries(rest).sort((a, b) => b[1] - a[1]), 'Заказов пока нет.'),
+    el('div', 'grid gap-4 md:grid-cols-2 items-start',
+      impact && card('', el('h3', 'font-bold text-lg mb-3', 'Добавки в выполненных заказах'),
+        el('p', 'text-mut', 'Демо · из последних 100 заказов с учётом доступных данных'),
+        ...(impact.completed ? [['С добавкой', `${impact.kept} из ${impact.completed}`], ['Цена добавок', money(impact.food)], ['Разница с доставкой по минимуму', (impact.delta > 0 ? '+' : '') + money(impact.delta)]].map(([name, value]) => el('div', 'it', el('span', '', name), el('b', 'tabular-nums', value))) : [el('p', 'it', 'Пока нет данных.')]),
+        el('p', 'text-mut', 'Сравнение с теми же заказами без принятой добавки. Фактическая оплата не учитывается.')),
+      bars('Искали, но не нашли', data.notFound, 'Пока всё находилось.'), bars('Популярные запросы', data.queries, 'Запросов пока нет.'), bars('Заказы по ресторанам', Object.entries(rest).sort((a, b) => b[1] - a[1]), 'Заказов пока нет.'),
       card('', el('h3', 'font-bold text-lg mb-3', 'Вопросы оператору'), ...(data.requests.length ? data.requests.slice(0, 12).map((x) => el('div', 'it', el('span', 'min-w-0 wrap-anywhere', `${x.type}: ${x.text}`), el('span', 'font-normal! text-mut', stamp(x.at)))) : [el('p', 'text-mut', 'Вопросов нет.')]))));
 }
 

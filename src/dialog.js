@@ -3,15 +3,21 @@ import { toEn, buttonEn } from './en-text.js';
 import { BY_ID, MENU, R, RESTAURANTS, DELIVERY, INGR, contains, ofRest, title as nameRu, TFF, WOK, FRI, NAN, AFS, FAM, SAR, TRA } from './menu.js';
 import { parse, FAM_BY, CUISINES, GENERIC, findDish } from './nlu.js';
 import { norm, money } from './text.js';
-import { recommend, cheapest, companyDish, comboFor, upsell, groups, total, merge, allowed, has, freeFrom, defaultItem, servable, WHY, why, serves, CUISINE_MAP, STAR, FIRST } from './recommend.js';
+import { estimate, recommend, cheapest, companyDish, comboFor, upsell, groups, total, merge, allowed, has, freeFrom, defaultItem, servable, WHY, why, serves, CUISINE_MAP, STAR, FIRST } from './recommend.js';
 import { nowMin, nearest, fits, resolveTime, when, clock, isOpen, hoursText, LEAD, minOf, dayOf } from './hours.js';
 
+// На последнем шаге сверяем всю исходную реплику, до перевода или пересказа моделью.
+const FINAL_YES = new Set([
+  'да', 'да, оформить', 'подтверждаю', 'оформить', 'да, всё верно',
+  'иә', 'ия', 'иә, рәсімдеу', 'растаймын',
+  'yes', 'yes, place order', 'place order', 'confirm', 'i confirm',
+]);
 const MAXQ = 50, MAXP = 60;
 export const newSession = (id, channel = 'web', home = null) => ({ id, channel, home, lang: 'ru', step: 'idle', prefs: home ? { restaurant: home } : {}, // home: гость пишет на номер этого кафе
-  cart: [], auto: false, shown: [], await: [], pending: null, upsold: false, d: {}, notes: [], last: Date.now() });
+  cart: [], auto: false, shown: [], await: [], pending: null, extraId: null, upsold: false, d: {}, notes: [], last: Date.now() });
 
 const INGN = (k, l) => (k.startsWith('x:') ? `«${k.slice(2)}…»` : k === 'raw' ? (l === 'kz' ? 'шикі балық' : 'сырая рыба') : k === 'pork' ? (l === 'kz' ? 'шошқа еті' : 'свинина') : INGR[k][l === 'kz' ? 1 : 0]);
-const GEN = { milk: 'молочного', nuts: 'орехов', egg: 'яиц', fish: 'рыбы', seafood: 'морепродуктов', gluten: 'глютена', onion: 'лука', garlic: 'чеснока', mushroom: 'грибов', tomato: 'помидоров', cucumber: 'огурцов', sesame: 'кунжута', soy: 'сои', honey: 'мёда', greens: 'зелени', carrot: 'моркови', pepper: 'болгарского перца', cheese: 'сыра', beef: 'говядины', mutton: 'баранины', horse: 'конины', chicken: 'курицы', mayo: 'майонеза', eggplant: 'баклажана', raw: 'сырой рыбы', pork: 'свинины' };
+const GEN = { mustard: 'горчицы', milk: 'молочного', nuts: 'орехов', egg: 'яиц', fish: 'рыбы', seafood: 'морепродуктов', gluten: 'глютена', onion: 'лука', garlic: 'чеснока', mushroom: 'грибов', tomato: 'помидоров', cucumber: 'огурцов', sesame: 'кунжута', soy: 'сои', honey: 'мёда', greens: 'зелени', carrot: 'моркови', pepper: 'болгарского перца', cheese: 'сыра', beef: 'говядины', mutton: 'баранины', horse: 'конины', chicken: 'курицы', mayo: 'майонеза', eggplant: 'баклажана', raw: 'сырой рыбы', pork: 'свинины' };
 let EN = false; // для английского ставим метку вместо названия, перевод подставит toEn()
 const title = (m) => (EN ? `⟦${m.id}⟧` : nameRu(m)), about = (m) => (EN ? `⟦#${m.id}⟧` : (m.description || m.composition || ''));
 const nm = (m) => `«${title(m).replace(/[«»]/g, '"')}»`;
@@ -35,6 +41,7 @@ export const isMenuDone = (t) => DONE.has(String(t).trim().toLowerCase().replace
 export function setFromMenu(s, id, qty) {
   if (s.step === 'placed') { if (!qty) return; Object.assign(s, newSession(s.id, s.channel, s.home), { lang: s.lang, mask: s.mask }); } // прошлый заказ уже у оператора: начинаем новый
   const x = s.cart.find((c) => c.id === id); qty = Math.min(qty, MAXQ);
+  if (s.extraId === id && qty !== 1) s.extraId = null;
   if (x) x.qty = qty; else if (qty && s.cart.length < 40) s.cart.push({ id, qty });
   s.cart = s.cart.filter((c) => c.qty); s.auto = false; s.choice = null; s.pending = null;
   if (!s.cart.length) { s.step = 'idle'; s.await = []; return; }
@@ -44,7 +51,7 @@ export function setFromMenu(s, id, qty) {
 
 // act: { id, qty?, add? } — нажатие в веб-чате или WhatsApp. Без qty это выбор карточки, с qty новое количество в заказе,
 // add: добавить из меню ресторана, ничего не заменяя
-export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, menu } = {}) {
+export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, menu, selected } = {}) {
   let swap = null;
   if (act && act.qty == null && !act.add && s.step !== 'placed') { // вариант из окна заменяет предыдущий, количество сохраняется
     const old = s.choice?.includes(act.id) && allowed(BY_ID[act.id], s.prefs) && s.cart.find((x) => s.choice.includes(x.id));
@@ -52,7 +59,8 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
   }
   const p = parsed || (act ? picked(BY_ID[act.id], swap) : parse(text, { await: s.await }));
   let cards = null;
-  if (p.en) { if (p.en === 2 || (p.en === 1 && !s.said)) s.lang = 'en'; } else if (p.kz > p.ru) s.lang = 'kz'; else if (p.ru > p.kz) s.lang = 'ru';
+  if (selected) s.lang = selected;
+  else if (p.en) { if (p.en === 2 || (p.en === 1 && !s.said)) s.lang = 'en'; } else if (p.kz > p.ru) s.lang = 'kz'; else if (p.ru > p.kz) s.lang = 'ru';
   if (!act) s.said = true;
   EN = s.lang === 'en';
   const kz = s.lang === 'kz';
@@ -65,18 +73,42 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
   const btn = (...b) => { buttons.push(...b.map(([ru, k]) => L(ru, k))); };
   const q = s.prefs, d = s.d;
   const log = (m, k) => store?.count(m, k);
+  const overLimit = (cart = s.cart) => q.limit != null && estimate(cart, d).minimum > q.limit;
+  const blocked = () => {
+    s.pending = null; s.step = 'offer'; s.await = [];
+    buttons.length = 0;
+    if (d.type !== 'pickup' && total(s.cart) <= q.limit) btn(['Самовывоз', 'Өзім алып кетемін']);
+    btn(['Дешевле', 'Арзанырақ'], ['Позвать оператора', 'Операторды шақыру']);
+    return finish();
+  };
   const done = () => { if (!out.some(Boolean)) { reprompt(); if (!out.some(Boolean)) say('Хорошо. Что подобрать? Напишите кухню или блюдо, сколько вас и бюджет.', 'Жақсы. Не таңдайын? Қандай ас немесе тағам, неше адам, бюджет қандай?'); } return finish(); };
   const finish = () => {
+    if (s.extraId && !s.cart.some(x => x.id === s.extraId && x.qty === 1)) s.extraId = null;
     if (!buttons.length && s.step === 'placed') btn(['Где мой заказ?', 'Тапсырысым қайда?'], ['Новый заказ', 'Жаңа тапсырыс']); // тупиков без кнопок не оставляем
     else if (!buttons.length && !cards && !s.cart.length && !s.pending && !s.await.length) btn(['Что-нибудь до 5 000 ₸', '5 000 ₸ дейін бірдеңе'], ['Казахская кухня', 'Қазақ асы'], ...(p.info?.rests ? [] : [['Какие есть рестораны?', 'Қандай мейрамханалар бар?']]));
     let text = out.filter(Boolean).join('\n\n'), b = [...new Set(buttons)].slice(0, 3);
     if (EN) { text = toEn(text, { address: d.address }); b = b.map(buttonEn); if (cards) cards.title = toEn(cards.title); }
+    if (s.cart.length && q.limit != null && s.prefs === q) {
+      const { minimum, courier } = estimate(s.cart, d);
+      const price = money(minimum), cap = money(q.limit);
+      const uncertain = courier || (d.type !== 'pickup' && !d.zone);
+      const info = EN ? `Total from ${price}. Limit ${cap}.` : L(`Всего от ${price}. Лимит ${cap}.`, `Жалпы ${price} бастап. Шек ${cap}.`);
+      const caveat = EN ? 'The operator must verify the courier fee and stay within the limit.' : L('Тариф курьера уточнит оператор. Выше лимита заказ не подтвердим.', 'Курьер ақысын оператор нақтылайды. Шектен асса, тапсырыс расталмайды.');
+      const stop = EN ? 'Over limit. Choose a cheaper option, pickup or ask an operator.' : L('Лимит превышен. Выберите дешевле, самовывоз или помощь оператора.', 'Шектен асты. Арзанырақ нұсқаны, өзіңіз алып кетуді немесе оператор көмегін таңдаңыз.');
+      text = [text, info, uncertain && caveat, overLimit() && stop].filter(Boolean).join('\n');
+    }
     return { text, buttons: b, ...(cards && { cards }) };
   };
   const window_ = (head, list, mode = 'add') => { if (list.length > 1) s.more = [...new Set(list.map((m) => m.id))].slice(0, 24); const ids = [...new Set(list.map((m) => m.id))].slice(0, 12); if (ids.length > 1) cards = { title: head, ids, mode }; return !!cards; };
   // то же блюдо в других видах: сначала из того же ресторана, закрытые сейчас в конце
   const variants = (x, it) => [it, ...x.items.filter((m) => m !== it && allowed(m, q) && !(q.budget && m.price > q.budget && it.price <= q.budget)).sort((a, b) => (b.restaurant === it.restaurant) - (a.restaurant === it.restaurant) || servable(b.restaurant, qNow(), now) - servable(a.restaurant, qNow(), now) || a.price - b.price)];
-  const qNow = () => ({ ...q, t: d.t, type: d.type, shown: new Set(s.shown) });
+  // Автоподбор строит набор одного ресторана. Проверяем готовую корзину отдельно.
+  const foodBudget = () => {
+    if (q.limit == null) return q.budget;
+    const reserve = d.type !== 'pickup' && q.limit < freeFrom(d.zone) ? DELIVERY.courier_from_kzt : 0;
+    return Math.min(q.budget ?? Infinity, Math.max(0, q.limit - reserve));
+  };
+  const qNow = () => ({ ...q, budget: foodBudget(), t: d.t, type: d.type, zone: d.zone, shown: new Set(s.shown) });
   store?.stat('messages');
 
   // --- общие тексты ---
@@ -91,8 +123,8 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
   };
   const allergyNote = () => {
     const list = [...(q.allergens || [])];
-    if (list.length || q.allergy) return L(`Аллергия${list.length ? ` (${list.map((k) => INGN(k, 'ru')).join(', ')})` : ''}: в базе только главные ингредиенты, полного состава и данных о следах аллергенов нет. Гарантировать безопасность не могу, поэтому передам вопрос оператору: до его ответа не ешьте блюдо.`,
-      `Аллергия${list.length ? ` (${list.map((k) => INGN(k, 'kz')).join(', ')})` : ''}: базада тек негізгі ингредиенттер бар, толық құрамы жоқ. Қауіпсіздігіне кепілдік бере алмаймын, сұрақты операторға жеткіземін: ол жауап бергенше тағамды жемеңіз.`);
+    if (list.length || q.allergy) return L(`Аллергия${list.length ? ` (${list.map((k) => INGN(k, 'ru')).join(', ')})` : ''}: в базе только главные ингредиенты, полного состава и данных о следах аллергенов нет. Гарантировать безопасность не могу, поэтому передал вопрос оператору: до его ответа не ешьте блюдо.`,
+      `Аллергия${list.length ? ` (${list.map((k) => INGN(k, 'kz')).join(', ')})` : ''}: базада тек негізгі ингредиенттер бар, толық құрамы жоқ. Қауіпсіздігіне кепілдік бере алмаймын, сұрақты операторға жеткіздім: ол жауап бергенше тағамды жемеңіз.`);
     const ex = q.exclude || [];
     if (ex.length) return L(`Без ${ex.map((k) => GEN[k] || INGN(k, 'ru')).join(', ')}: беру только блюда, где этого нет в описании. Полного состава в базе нет, поэтому добавлю пометку для кухни, оператор подтвердит.`, `«${ex.map((k) => INGN(k, 'kz')).join(', ')}» жоқ: сипаттамасында ол көрсетілмеген тағамдарды таңдадым. Толық құрамы базада жоқ, сондықтан асханаға белгі қоямын, оператор растайды.`);
     if (q.veg) return L(`Подобрал блюда, где в описании нет мяса и рыбы${q.vegan ? ', молочного и яиц' : ''}. Бульоны и соусы в базе расписаны не всегда, оператор уточнит у кухни.`, `Сипаттамасында ет пен балық жоқ тағамдарды таңдадым${q.vegan ? ' (сүт пен жұмыртқасыз)' : ''}. Сорпа мен тұздық құрамы толық жазылмаған, оператор асханадан нақтылайды.`);
@@ -122,6 +154,9 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
     let ru, k;
     const bad = rs.find((r) => !fits(r, type, t, now, d.branch));
     if (t < now) { ru = `Время ${clock(t)} сегодня уже прошло.`; k = `Бүгін ${clock(t)} өтіп кетті.`; } else if (t < now + LEAD) { ru = `К ${clock(t)} не успеем: на приготовление и доставку нужно не меньше ${LEAD} минут.`; k = `${clock(t)}-ге үлгермейміз: дайындау мен жеткізуге кемінде ${LEAD} минут керек.`; } else if (type === 'delivery' && (minOf(t) < 600 && minOf(t) > 0)) { ru = `В ${clock(t)} доставки нет: она работает с 10:00 до 24:00.`; k = `${clock(t)}-де жеткізу жоқ: ол 10:00–24:00 аралығында жұмыс істейді.`; } else { ru = `К ${clock(t)} не получится: ${bad} работает ${hoursText(bad)}, и после открытия кухне нужен час.`; k = `${clock(t)}-ге болмайды: ${bad} жұмыс уақыты ${hoursText(bad)}, ашылғаннан кейін асханаға бір сағат керек.`; }
+    if (!isOpen(bad, t) && !ru.includes(hoursText(bad))) {
+      say(`К ${clock(t)} ${bad} заказ выдать не сможет (работает ${hoursText(bad)}).`, `${clock(t)}-ге ${bad} тапсырыс бере алмайды (${hoursText(bad)}).`);
+    }
     say(`${ru} Ближайшее реальное время: *${when(alt, now)}*. Подойдёт?`, `${k} Ең жақын нақты уақыт: *${when(alt, now, 'kz')}*. Сәйкес пе?`);
     s.pending = { k: 'time', t: alt }; d.req = null; d.t = null; s.await = ['time'];
     btn([`Да, к ${clock(alt)}`, `Иә, ${clock(alt)}`], ['Другое время', 'Басқа уақыт']);
@@ -154,18 +189,21 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
     s.step = 'confirm'; s.await = []; s.pending = { k: 'confirm' };
     const g = groups(s.cart), sum = total(s.cart);
     const lines = [L('*Проверьте заказ:*', '*Тапсырысты тексеріңіз:*'), g.map((x) => `*${x.restaurant}*\n${x.items.map(line).join('\n')}${g.length > 1 ? `\n${L('Сумма', 'Сомасы')}: ${money(x.total)}` : ''}${d.type === 'delivery' ? `\n${deliveryText(x, d.zone, d.type)}` : ''}`).join('\n\n')];
-    const pays = g.filter((x) => d.type === 'delivery' && x.total < freeFrom(d.zone)).length;
-    lines.push(L(`*Итого за блюда: ${money(sum)}*${pays ? ` + курьер от ${money(pays * DELIVERY.courier_from_kzt)}` : ''}`, `*Тағамдар үшін барлығы: ${money(sum)}*${pays ? ` + курьер ${money(pays * DELIVERY.courier_from_kzt)} бастап` : ''}`));
+    const { courier: pays, minimum } = estimate(s.cart, d);
+    lines.push(L(`*Итого за блюда: ${money(sum)}*${pays ? ` + курьер от ${money(pays)}` : ''}`, `*Тағамдар үшін барлығы: ${money(sum)}*${pays ? ` + курьер ${money(pays)} бастап` : ''}`));
     const where = d.type === 'delivery' ? L(`Доставка: ${d.address} (${d.zone === 'suburb' ? 'за город' : 'по городу'})`, `Жеткізу: ${d.address} (${d.zone === 'suburb' ? 'қала сырты' : 'қала іші'})`) : L('Самовывоз: ', 'Өзіңіз алып кетесіз: ') + g.map((x) => `${x.restaurant}, ${R[x.restaurant].branches[x.restaurant === TRA ? d.branch : 0].address}`).join('; ');
     lines.push(`${where}\n${L('Время', 'Уақыты')}: ${when(d.t, now, s.lang)}\n${L('Оплата', 'Төлем')}: ${PAY[d.pay][kz ? 1 : 0]}${L(' (в прототипе имитируется)', ' (прототипте имитация)')}`);
     const notes = noteList(); if (notes.length) lines.push(L('Пометка оператору: ', 'Операторға белгі: ') + notes.join('; '));
-    if (q.budget && sum > q.budget) lines.push(L(`Это на ${money(sum - q.budget)} больше названного бюджета.`, `Бұл айтылған бюджеттен ${money(sum - q.budget)} көп.`));
+    if (pays && q.limit == null && q.budget != null && minimum > q.budget) {
+      lines.push(L(`С доставкой от ${money(minimum)}, это выше бюджета на блюда ${money(q.budget)}.`, `Жеткізумен кемінде ${money(minimum)}, бұл тағамға бөлінген ${money(q.budget)} бюджеттен жоғары.`));
+    } else if (q.budget && sum > q.budget) lines.push(L(`Это на ${money(sum - q.budget)} больше названного бюджета.`, `Бұл айтылған бюджеттен ${money(sum - q.budget)} көп.`));
     lines.push(L('Итоговую цену подтвердит оператор. Всё верно, оформляем?', 'Соңғы бағаны оператор растайды. Бәрі дұрыс па, рәсімдейміз бе?'));
     out.push(lines.join('\n\n')); buttons.length = 0;
     btn(['Да, оформить', 'Иә, рәсімдеу'], ['Изменить', 'Өзгерту'], ['Отменить', 'Бас тарту']);
   };
   const noteList = (ru = false) => { // ru: пометки для оператора всегда на русском
     const n = [];
+    if (ru && q.limit != null) n.push(`Всего не более ${money(q.limit)} с учётом доставки`);
     if (q.allergy || q.allergens?.length) n.push('АЛЛЕРГИЯ' + (q.allergens?.length ? ': ' + q.allergens.map((k) => INGN(k, 'ru')).join(', ') : ''));
     if (q.exclude?.length) n.push('без: ' + q.exclude.map((k) => INGN(k, 'ru')).join(', '));
     if (q.veg) n.push(q.vegan ? 'веганское' : 'вегетарианское' + (q.vegCount ? ` на ${q.vegCount}` : ''));
@@ -173,26 +211,44 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
     for (const x of s.cart) if (BY_ID[x.id].conflict) n.push(`${ru ? nameRu(BY_ID[x.id]) : title(BY_ID[x.id])}: название и описание на сайте расходятся, уточнить`);
     return [...new Set([...n, ...s.notes])];
   };
-  const proceed = () => { // после согласия гостя: допродажа один раз, затем недостающие данные, затем подтверждение
-    // последний рубеж: ограничение могли назвать уже после выбора блюд
+  const removeConflicts = () => {
     const bad = s.cart.filter((x) => !allowed(BY_ID[x.id], q));
     if (bad.length) {
       s.cart = s.cart.filter((x) => !bad.includes(x));
       say(`Под ваши ограничения не подходит: ${bad.map((x) => nm(BY_ID[x.id])).join(', ')}. Убрал из заказа.`, `Шектеулеріңізге сай емес: ${bad.map((x) => nm(BY_ID[x.id])).join(', ')}. Тапсырыстан алып тастадым.`);
+    }
+    return bad.length;
+  };
+  const proceed = () => { // после согласия гостя: допродажа один раз, затем недостающие данные, затем подтверждение
+    // последний рубеж: ограничение могли назвать уже после выбора блюд
+    if (removeConflicts()) {
       if (!s.cart.length) { s.pending = null; return suggest(); }
       out.push(`${cartText()}\n*${L('Итого', 'Барлығы')}: ${money(total(s.cart))}*`);
     }
+    if (overLimit()) return blocked();
     if (!applyTime()) return done();
     if (!s.upsold) {
       s.upsold = true;
       const u = upsell(s.cart, q, d.type, d.zone, s.offered);
-      if (u) {
+      if (u && !overLimit([...s.cart, { id: u.id, qty: 1 }])) {
         const m = BY_ID[u.id]; store?.stat('upsellShown');
         s.pending = { k: 'upsell', id: u.id };
-        const sum = total(s.cart) + m.price;
         const over = u.over ? L(` Это на ${money(u.over)} выше вашего бюджета, добавлю только с вашего согласия.`, ` Бұл бюджетіңізден ${money(u.over)} артық, тек келісіміңізбен қосамын.`) : '';
-        if (u.closes) say(`Доставка ${d.zone === 'suburb' ? 'за город' : 'по городу'} бесплатная от ${money(freeFrom(d.zone))}, не хватает ${money(u.gap)}. Добавить ${nm(m)} за ${money(m.price)}? Получится ${money(sum)}, и доставка бесплатная.${over}`, `${d.zone === 'suburb' ? 'Қала сыртына' : 'Қала ішінде'} жеткізу ${money(freeFrom(d.zone))} бастап тегін, ${money(u.gap)} жетпей тұр. ${nm(m)} (${money(m.price)}) қосайын ба? Барлығы ${money(sum)} болады, жеткізу тегін.${over}`);
-        else say(`${m.kind === 'drink' ? 'К заказу хорошо подойдёт напиток' : m.kind === 'dessert' ? 'На десерт советую' : 'Можно добавить'}: ${nm(m)} за ${money(m.price)}. Добавить?${over}`, `Тапсырысқа ${nm(m)} (${money(m.price)}) жақсы үйлеседі. Қосайын ба?${over}`);
+        if (u.closes) {
+          const compare = (zone) => {
+            const before = estimate(s.cart, { zone }).minimum;
+            const { minimum, courier } = estimate([...s.cart, { id: m.id, qty: 1 }], { zone });
+            const diff = minimum - before;
+            const fee = courier ? (EN ? `, courier from ${money(courier)}` : L(`, курьер от ${money(courier)}`, `, курьер ақысы ${money(courier)} бастап`)) : '';
+            const warning = q.limit != null && minimum > q.limit ? (EN ? ' Over your limit.' : L(' Выше лимита.', ' Шектен асады.')) : '';
+            return `${money(before)} → ${money(minimum)} (${diff < 0 ? '−' : diff > 0 ? '+' : ''}${money(Math.abs(diff))})${fee}.${warning}`;
+          };
+          const other = d.zone ? '' : '\n' + (EN ? 'Outside the city' : L('За город', 'Қала сыртына')) + ' ' + compare('suburb');
+          const label = EN ? 'Minimum with delivery' : L('Минимум с доставкой', 'Жеткізумен ең төменгі сома');
+          const check = EN ? 'The operator will verify the total.' : L('Итог уточнит оператор.', 'Нақты соманы оператор растайды.');
+          say(`*${m.restaurant}* · Доставка ${d.zone === 'suburb' ? 'за город' : 'по городу'} бесплатная от ${money(freeFrom(d.zone))}, не хватает ${money(u.gap)}. Добавить ${nm(m)} за ${money(m.price)}?${over}`, `*${m.restaurant}* · ${d.zone === 'suburb' ? 'Қала сыртына' : 'Қала ішінде'} жеткізу ${money(freeFrom(d.zone))} бастап тегін, ${money(u.gap)} жетпей тұр. ${nm(m)} (${money(m.price)}) қосайын ба?${over}`);
+          out.push(`${label} ${compare(d.zone)}${other} ${check}`);
+        } else say(`${m.kind === 'drink' ? 'К заказу хорошо подойдёт напиток' : m.kind === 'dessert' ? 'На десерт советую' : 'Можно добавить'}: ${nm(m)} за ${money(m.price)}. Добавить?${over}`, `Тапсырысқа ${nm(m)} (${money(m.price)}) жақсы үйлеседі. Қосайын ба?${over}`);
         s.step = 'checkout'; s.await = missing(); if (d.type === 'delivery' && d.t && !d.address && !d.pay) askMissing(); // как в примере из кейса: адрес и оплата одной фразой
         buttons.length = 0; btn(['Да, добавить', 'Иә, қосыңыз'], ['Без добавок', 'Қоспай-ақ']);
         return done();
@@ -202,7 +258,9 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
     confirmText(); return done();
   };
   const reprompt = () => { // напоминаем, на чём остановились
-    if (s.step === 'offer' && s.cart.length) { say(`Ваш набор: ${money(total(s.cart))}. Оформляем?`, `Жиынтығыңыз: ${money(total(s.cart))}. Рәсімдейміз бе?`); btn(['Оформить', 'Рәсімдеу'], ['Другой вариант', 'Басқа нұсқа']); } else if (s.step === 'checkout' && s.cart.length) { if (missing().length) askMissing(); else confirmText(); } else if (s.step === 'confirm') { say('Оформляем заказ?', 'Тапсырысты рәсімдейміз бе?'); btn(['Да, оформить', 'Иә, рәсімдеу'], ['Изменить', 'Өзгерту']); }
+    if (overLimit()) { btn(['Дешевле', 'Арзанырақ'], ['Позвать оператора', 'Операторды шақыру']); return; }
+    if (s.step === 'offer' && s.cart.length) { say(`Ваш набор: ${money(total(s.cart))}. Оформляем?`, `Жиынтығыңыз: ${money(total(s.cart))}. Рәсімдейміз бе?`); btn(['Оформить', 'Рәсімдеу'], ['Другой вариант', 'Басқа нұсқа']); } else if (s.step === 'checkout' && s.cart.length) { if (missing().length) askMissing(); else confirmText(); } else if (s.step === 'confirm' && s.channel === 'whatsapp' && s.pending?.k === 'confirm' && !s.pending.waAccepted) confirmText();
+    else if (s.step === 'confirm') { say('Оформляем заказ?', 'Тапсырысты рәсімдейміз бе?'); btn(['Да, оформить', 'Иә, рәсімдеу'], ['Изменить', 'Өзгерту']); }
   };
 
   // Ресторан открыт, но курьер уже не успеет: называем настоящую причину и самовывоз, если он возможен
@@ -227,6 +285,7 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
   const timeIntro = (r) => {
     if (!d.req || d.req.asap) return '';
     const x = resolveTime(d.req, now); if (!x.t || x.t >= now + LEAD) return '';
+    if (!isOpen(r, x.t)) say(`К ${clock(x.t)} ${r} заказ выдать не сможет (работает ${hoursText(r)}).`, `${clock(x.t)}-ге ${r} тапсырыс бере алмайды (${hoursText(r)}).`);
     const t = nearest(r, d.type || 'delivery', now), own = d.type ? t : nearest(r, 'pickup', now); d.req = { asap: true }; d.t = null; s.saidT = t;
     return L(`${x.t < now ? `Время ${clock(x.t)} сегодня уже прошло` : `К ${clock(x.t)} не успеем`}: на приготовление и доставку нужно не меньше ${LEAD} минут. Ближайшее реальное время: *${when(t, now)}*.${own < t - 30 ? ` Самовывоз можно ${when(own, now)}.` : ''}`, `${clock(x.t)}-ге үлгермейміз: дайындау мен жеткізуге кемінде ${LEAD} минут керек. Ең жақын нақты уақыт: *${when(t, now, 'kz')}*.${own < t - 30 ? ` Өзіңіз алып кетсеңіз: ${when(own, now, 'kz')}.` : ''}`);
   };
@@ -254,12 +313,14 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
     const cb = n <= 2 && !q.cuisine && !q.veg && comboFor(r, q); if (cb) extra.push(L(`Или готовый набор ${nm(cb)}: ${EN ? `⟦#${cb.id}⟧` : cb.composition} — ${money(cb.price)}.`, `Немесе дайын жиынтық ${nm(cb)}: ${EN ? `⟦#${cb.id}⟧` : cb.composition} — ${money(cb.price)}.`));
     if (alt) extra.push(L(`Второй вариант: *${alt.restaurant}* — ${alt.items.map((x) => `${title(BY_ID[x.id])}${x.qty > 1 ? ' × ' + x.qty : ''}`).join(', ')}, ${money(alt.total)}.`, `Екінші нұсқа: *${alt.restaurant}* — ${alt.items.map((x) => `${title(BY_ID[x.id])}${x.qty > 1 ? ' × ' + x.qty : ''}`).join(', ')}, ${money(alt.total)}.`));
     if (extra.length) t.push(extra.join('\n'));
+    if (overLimit()) { out.push(t.join('\n\n')); return blocked(); }
     t.push(L('Оформляем?', 'Рәсімдейміз бе?'));
     out.push(t.join('\n\n')); buttons.length = 0;
     btn(['Оформить', 'Рәсімдеу'], ...(alt ? [['Второй вариант', 'Екінші нұсқа']] : []), ['Другое', 'Басқа']);
   };
   const suggest = (over = {}) => {
     const qq = { ...qNow(), ...over };
+    if (q.limit != null) qq.budget = Math.min(qq.budget ?? Infinity, foodBudget());
     if ((q.people || 1) > MAXP) return banquet();
     let r = recommend(qq, now);
     if (!r.options.length && r.closed.length) { // подходящее закрыто: честно говорим и предлагаем предзаказ
@@ -286,6 +347,11 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
         q.restaurant = null; q.cuisine = null;
         present(o, wide.options[1], { intro: L(`Под все условия сразу${place ? ` (${place})` : ''} ничего уверенно не подобрал. Вот ближайшее подходящее.`, 'Барлық шартқа бірден сай нұсқа таппадым. Ең жақыны мынау.') }); return done();
       }
+      if (q.limit != null) {
+        s.cart = c.items; s.auto = true;
+        out.push(cartText());
+        return blocked();
+      }
       const b = q.budget; q.budget = null;
       s.cart = c.items; s.auto = true; s.step = 'offer'; s.pending = { k: 'accept' }; s.await = []; s.upsold = false;
       const m = BY_ID[c.items[0].id];
@@ -306,6 +372,7 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
     const fit = q.cuisine ? (CUISINE_MAP[q.cuisine] || []).map((x) => x[0]) : q.kidsMentioned ? [FAM] : [];
     const c = q.restaurant || fit.find((r) => servable(r, qNow(), now)) || fit[0];
     if (c) say(`Подойдёт *${c}* — ${WHY[c][0]}.`, `*${c}* сәйкес келеді — ${WHY[c][1]}.`);
+    if (c && d.t && !fits(c, d.type || 'delivery', d.t, now)) out.push(noCourier(c, nearest(c, d.type || 'delivery', now, d.t)));
     if (c && !d.t && !isOpen(c, now)) { const t = nearest(c, d.type || 'delivery', now); say(`${c} сейчас закрыт (работает ${hoursText(c)}). Возьму как предзаказ, ближайшее время: ${when(t, now)}.`, `${c} қазір жабық (${hoursText(c)}). Алдын ала тапсырыс, ең жақын уақыт: ${when(t, now, 'kz')}.`); }
     const ONE = { 'people,spicy': ['На сколько человек, острое или неострое?', 'Неше адамға, ащы ма, ащы емес пе?'], 'people,budget': ['На сколько человек и до какой суммы?', 'Неше адамға және қандай сомаға дейін?'], 'spicy,budget': ['Острое или неострое и до какой суммы?', 'Ащы ма, ащы емес пе және қандай сомаға дейін?'] }[ask.join()];
     say(`${q.budget ? `Соберу набор до ${money(q.budget)}. ` : 'Подскажите, пожалуйста. '}${ONE ? ONE[0] : ask.map((k) => T[k][0]).join(' ')}`, `${q.budget ? `${money(q.budget)} дейін жиынтық жинаймын. ` : 'Айтыңызшы. '}${ONE ? ONE[1] : ask.map((k) => T[k][1]).join(' ')}`);
@@ -314,8 +381,79 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
     return done();
   };
 
+  // Одна заявка на ограничение. При оформлении привязываем её к номеру заказа.
+  const allergyAlert = (keys, no) => {
+    if (!store) return;
+    const list = keys.map(k => INGN(k, 'ru')).sort().join(', ') || 'уточнить аллерген';
+    const previous = store.data.requests.findIndex(r => r.user === s.mask && r.type === 'аллергия' && r.at === q.alertAt);
+    const detail = q.severeAllergy ? ' СРОЧНО: гость сообщил о тяжёлой аллергической реакции.' : '';
+    const text = (no ? `СРОЧНО №${no}: аллергия (${list}). Свяжитесь с гостем и кухней до выдачи.` : `Аллергия (${list}). Уточните состав у кухни до оформления заказа.`) + detail;
+    if (previous >= 0 && store.data.requests[previous].text === text) return;
+    if (previous >= 0) store.data.requests.splice(previous, 1);
+    store.request({ user: s.mask, type: 'аллергия', text });
+    q.alertAt = store.data.requests[0].at;
+  };
+  const rememberRestrictions = () => {
+    if (p.spicy != null) q.spicy = p.spicy;
+    if (p.any) q.any = true;
+    if (p.veg) { if (p.vegCount && (q.people || 0) > p.vegCount) q.vegCount = p.vegCount; else q.veg = true; if (p.vegan) q.vegan = true; }
+    for (const k of ['exclude', 'allergens']) if (p[k].length) q[k] = [...new Set([...(q[k] || []), ...p[k]])];
+    if (p.severeAllergy) q.severeAllergy = true;
+    if (p.allergy) { q.allergy = true; allergyAlert(q.allergens || []); }
+    if (p.allergy && !p.allergens.length) q.awaitAllergen = true;
+    if (p.allergens.length) delete q.awaitAllergen;
+    // Неопознанный аллерген при тяжёлой реакции нужно проверить с оператором:
+    // отсутствие строки в неполной базе не означает отсутствие ингредиента.
+    if (q.severeAllergy && (!q.allergens?.length || q.allergens.some(k => k.startsWith('x:')))) q.awaitAllergen = true;
+  };
+  if (s.step === 'placed' && p.allergy) {
+    if (p.severeAllergy) q.severeAllergy = true;
+    q.allergens = [...new Set([...(q.allergens || []), ...p.allergens])];
+    allergyAlert(q.allergens, s.orderNo);
+    say(`Срочно передал оператору сообщение об аллергии по заказу №${s.orderNo}. Заказ не изменён. Безопасность не гарантирую, не ешьте блюдо до проверки состава.`,
+      `№${s.orderNo} тапсырыс бойынша аллергия туралы операторға шұғыл хабарладым. Тапсырыс өзгерген жоқ. Қауіпсіздікке кепілдік бере алмаймын, құрамын тексергенше тағамды жемеңіз.`);
+    return done();
+  }
+  if (p.severeAllergy && s.step !== 'confirm' && !p.reset && !p.cancel) {
+    rememberRestrictions();
+    const removed = removeConflicts();
+    if (removed || q.awaitAllergen) {
+      s.pending = s.choice = s.alt = null;
+      s.step = s.cart.length ? 'offer' : 'idle';
+    }
+  }
+  if (s.step === 'confirm' && (p.allergy || p.exclude.length || p.veg || p.spicy === false)) {
+    rememberRestrictions();
+    removeConflicts();
+    s.pending = s.choice = s.alt = null;
+    s.step = s.cart.length ? 'checkout' : 'idle';
+    s.await = q.awaitAllergen ? ['allergen'] : [];
+    out.push(allergyNote());
+    if (q.awaitAllergen) say('На что у вас аллергия?', 'Неге аллергияңыз бар?');
+    else say('Хорошо, не оформляю. Что изменить?', 'Жақсы, рәсімдемеймін. Нені өзгертейік?');
+    return done();
+  }
+  const answer = String(text).trim().toLowerCase().replace(/\s+/g, ' ');
+  const finalYes = !act && !menu && FINAL_YES.has(answer.replace(/[.!]$/, ''));
+  if (s.step === 'confirm' && !finalYes && !act && !menu) {
+    // Не передаём смешанное согласие на обработку побочных действий.
+    const mixed = /^(?:да|иә|ия|иа|yes|ok|ок|confirm|подтверждаю|растаймын)(?![а-яәa-z])/u.test(answer);
+    const askOperator = /^(?:оператор|позвать оператора|операторды шақыру|operator|call the operator)[.!]?$/.test(answer);
+    if (mixed || (p.yes && !p.op) || (p.operator && !askOperator) || p.booking) {
+      s.pending = null; s.step = 'checkout';
+      say('Хорошо, не оформляю. Что изменить?', 'Жақсы, рәсімдемеймін. Нені өзгертейік?');
+      return done();
+    }
+  }
+
   // --- карта, скидки, взлом ---
   if (p.card) say('Номер карты в чат не присылайте: я его не сохранил, оплата в прототипе имитируется.', 'Карта нөмірін чатқа жазбаңыз: мен оны сақтаған жоқпын, төлем прототипте имитация.');
+  // Повысить общий предел можно только явным новым лимитом с доставкой.
+  if (s.step !== 'placed' && p.allIn) {
+    const value = p.budget == null ? (q.limit ?? q.budget) : p.budget * (p.perPerson ? p.people || q.people || 1 : 1);
+    if (value != null) q.limit = value - (p.exclusive ? 1 : 0);
+  }
+  if (q.limit != null && p.budget != null && !p.allIn && !p.perPerson) q.limit = Math.min(q.limit, p.budget);
   const hasOrder = p.dishes.length || p.cuisine || p.restaurant || p.people || (p.quick && p.budget);
   if (p.injection || p.discount) {
     if (p.discount) say('Скидку сделать не могу, цены беру из меню. Дешевле бывает только готовыми комбо.', 'Жеңілдік жасай алмаймын, бағалар мәзірден алынады. Тек дайын комболар тиімдірек.');
@@ -331,7 +469,13 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
   if (offtopic || (p.off && !p.dishes.length)) { say('Тут я не помощник: занимаюсь только едой из ресторанов MK Family. Подобрать что-нибудь?', 'Бұған көмектесе алмаймын: мен тек MK Family мейрамханаларының тағамымен айналысамын. Бірдеңе таңдайын ба?'); reprompt(); if (!buttons.length) btn(['Что-нибудь до 5 000 ₸', '5 000 ₸ дейін бірдеңе'], ['Какие есть рестораны?', 'Қандай мейрамханалар бар?']); return done(); }
   if (p.booking) { store?.request({ user: s.mask, type: 'бронь', text: p.raw.slice(0, 200) }); say('Столики я не бронирую, принимаю только заказы на еду. Передал вашу просьбу оператору.', 'Үстел броньдамаймын, тек тамаққа тапсырыс аламын. Өтінішіңізді операторға жеткіздім.'); reprompt(); return done(); }
   if (p.venue && !p.dishes.length) { say('Таких данных в базе нет, поэтому гадать не буду: это подскажет оператор. Я помогаю с заказом еды.', 'Базада мұндай дерек жоқ, сондықтан болжам жасамаймын: оны оператор айтады. Мен тамаққа тапсырыс беруге көмектесемін.'); reprompt(); return done(); }
-  if (p.city) { say('Туда не привезём: рестораны группы работают в Актобе. Доставка есть по городу и в пригород: Нур-Сити, Келешек, Заречный.', 'Ол жаққа жеткізбейміз: топтың мейрамханалары Ақтөбеде. Қала ішіне және қала маңына жеткіземіз: Нұр-Сити, Келешек, Заречный.'); if (!p.dishes.length) { reprompt(); return done(); } }
+  if (p.city) {
+    say('Туда не привезём: рестораны группы работают в Актобе. Доставка есть по городу и в пригород: Нур-Сити, Келешек, Заречный.', 'Ол жаққа жеткізбейміз: топтың мейрамханалары Ақтөбеде. Қала ішіне және қала маңына жеткіземіз: Нұр-Сити, Келешек, Заречный.');
+    if (s.step !== 'placed' && s.cart.length) {
+      d.address = null; d.zone = null; d.type = 'delivery'; s.pending = null; askMissing();
+    }
+    return done();
+  }
   if (p.mood && !p.dishes.length && !p.cuisine && !p.restaurant && !s.cart.length) {
     if (p.mood === 'warm') { const x = findDish('суп'); if (x) p.dishes = [x]; say('Чтобы согреться, советую горячий суп.', 'Жылыну үшін ыстық көже ұсынамын.'); }
     if (p.mood === 'date') { p.cuisine = 'european'; if (!p.people && !q.people) p.people = 2; say('Для ужина вдвоём советую европейскую кухню.', 'Екеуара кешкі асқа еуропа асын ұсынамын.'); }
@@ -340,12 +484,17 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
   }
   if (p.reset) { const keep = s.lang; Object.assign(s, newSession(s.id, s.channel, s.home), { lang: keep, mask: s.mask }); if (!hasOrder) { say('Начинаем заново. Что бы вы хотели: кухня, сколько вас и бюджет?', 'Қайта бастаймыз. Не қалайсыз: қандай ас, неше адам, бюджет қандай?'); return done(); } return handle(s, text, { now, store, parsed: { ...p, reset: false } }); }
   if (p.cancel) { const had = s.cart.length; const placed = s.step === 'placed'; if (placed) { store?.request({ user: s.mask, type: 'отмена', text: `Гость просит отменить заказ №${s.orderNo}` }); say(`Передал оператору просьбу отменить заказ №${s.orderNo}. Он подтвердит отмену.`, `№${s.orderNo} тапсырысты тоқтату туралы өтінішті операторға жеткіздім.`); return done(); } Object.assign(s, newSession(s.id, s.channel, s.home), { lang: s.lang, mask: s.mask }); say(had ? 'Отменил, ничего не оформлено. Захотите поесть, просто напишите.' : 'Хорошо, ничего не оформляю. Захотите поесть, просто напишите.', 'Жақсы, тапсырыс рәсімделген жоқ. Керек болса, жаза беріңіз.'); return done(); }
-  if (p.operator) { store?.request({ user: s.mask, type: 'оператор', text: p.raw.slice(0, 200) }); say('Передал ваш запрос оператору, он увидит его в панели. Я пока могу помочь с подбором и заказом.', 'Сұрауыңызды операторға жеткіздім, ол панельден көреді. Әзірге тапсырысқа көмектесе аламын.'); reprompt(); return done(); }
+  if (p.operator) { store?.request({ user: s.mask, type: 'оператор', text: q.limit == null ? p.raw.slice(0, 200) : `Лимит ${money(q.limit)}, сейчас от ${money(estimate(s.cart, d).minimum)}. См. чат.` }); say('Передал ваш запрос оператору, он увидит его в панели. Я пока могу помочь с подбором и заказом.', 'Сұрауыңызды операторға жеткіздім, ол панельден көреді. Әзірге тапсырысқа көмектесе аламын.'); reprompt(); return done(); }
+  if (s.step === 'placed' && !act && (p.op || /измен|озгерт|(?:^|\s)кос(?:$|[.!])/.test(p.n))) {
+    store?.request({ user: s.mask, type: 'правка заказа', text: `№${s.orderNo}: правка в чате` });
+    say(`Заказ №${s.orderNo} уже у оператора, передал ему вашу правку.`, `№${s.orderNo} тапсырыс операторда, өзгерісіңізді жеткіздім.`);
+    return done();
+  }
   if (s.step === 'placed' && !hasOrder && !p.quick && !p.absent && !p.unknown && !p.info.menu) {
     if (p.status || p.time || p.address || p.pay) { const o = store?.data.orders.find((x) => x.no === s.orderNo); if (!p.status) store?.request({ user: s.mask, type: 'правка заказа', text: `№${s.orderNo}: ${p.raw.slice(0, 200)}` }); const st = { new: ['принят, ждёт подтверждения оператора', 'қабылданды, оператордың растауын күтіп тұр'], cooking: ['готовится', 'дайындалып жатыр'], sent: ['в пути', 'жолда'], done: ['выполнен', 'орындалды'], cancelled: ['отменён', 'тоқтатылды'] }[o?.status || 'new']; say(p.status ? `Заказ №${s.orderNo}: ${st[0]}. Время: ${when(o?.t ?? d.t ?? now, now)}.` : `Заказ №${s.orderNo} уже у оператора, передал ему вашу правку.`, p.status ? `№${s.orderNo} тапсырыс: ${st[1]}.` : `№${s.orderNo} тапсырыс операторда, өзгерісіңізді жеткіздім.`); return done(); }
     if (!Object.values(p.info).some(Boolean)) { say(p.thanks || p.yes || p.no ? 'Спасибо за заказ, приятного аппетита! Захотите ещё, просто напишите.' : 'Заказ уже у оператора. Хотите ещё что-нибудь? Напишите кухню, число гостей и бюджет.', p.thanks || p.yes || p.no ? 'Рахмет, ас болсын! Тағы керек болса, жаза беріңіз.' : 'Тапсырыс операторда. Тағы бірдеңе керек пе? Қандай ас, неше адам, бюджет қандай?'); return done(); }
   }
-  if (s.step === 'placed' && act?.qty == null && (hasOrder || p.quick)) { const l = s.lang; Object.assign(s, newSession(s.id, s.channel, s.home), { lang: l, mask: s.mask }); return handle(s, text, { now, store, parsed: p }); }
+  if (s.step === 'placed' && act?.qty == null && (hasOrder || p.quick)) { const l = s.lang; Object.assign(s, newSession(s.id, s.channel, s.home), { lang: l, mask: s.mask }); return handle(s, text, { now, store, parsed: p, selected }); }
 
   if (menu && s.step !== 'placed') { // вернулся из меню с фото: показываем заказ и сразу идём дальше, напиток предложит proceed()
     if (!s.cart.length) { say('В меню пока ничего не выбрано. Откройте его ещё раз или напишите, чего хочется.', 'Мәзірден әзірге ештеңе таңдалмады. Қайта ашыңыз немесе не қалайтыныңызды жазыңыз.'); return finish(); }
@@ -370,11 +519,18 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
   if (p.kids) q.kids = p.kids; if (p.kidsMentioned) q.kidsMentioned = true; if (p.family) q.family = true;
   if (p.budget != null) q.budget = p.perPerson ? p.budget * (q.people || 1) : p.budget;
   if (p.unlimited) { q.unlimited = true; q.budget = null; }
-  if (p.spicy != null) q.spicy = p.spicy;
-  if (p.any) q.any = true;
-  if (p.veg) { if (p.vegCount && (q.people || 0) > p.vegCount) q.vegCount = p.vegCount; else q.veg = true; if (p.vegan) q.vegan = true; }
-  for (const k of ['exclude', 'allergens']) if (p[k].length) q[k] = [...new Set([...(q[k] || []), ...p[k]])];
-  if (p.allergy) q.allergy = true;
+  rememberRestrictions();
+  if (q.awaitAllergen) {
+    s.pending = null; s.await = ['allergen'];
+    out.push(allergyNote());
+    say('На что у вас аллергия?', 'Неге аллергияңыз бар?');
+    btn(['Позвать оператора', 'Операторды шақыру']);
+    return done();
+  }
+  if (p.invalidQty) {
+    say('Уточните блюда и количество. Заказ не изменён.', 'Тағам мен санын нақтылаңыз. Тапсырыс өзгерген жоқ.');
+    return done();
+  }
   if (p.light) q.light = true; if (p.hearty) q.hearty = true;
   if (p.avoid.length) { q.avoid = [...new Set([...(q.avoid || []), ...p.avoid])]; if (q.avoid.includes(q.restaurant)) q.restaurant = null; }
   if (s.home && !p.rests.length && !s.cart.length && !(q.avoid || []).includes(s.home)) { // номер отдельного кафе: сначала его меню, другие рестораны, если у него такого нет
@@ -382,6 +538,14 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
     if (p.cuisine && !p.dishes.length && CUISINE_MAP[p.cuisine]?.some((c) => c[0] === s.home) && servable(s.home, qNow(), now)) { p.restaurant = s.home; p.rests = [s.home]; }
   }
   if (p.unknownIng.length) s.notes.push(...p.unknownIng.map((x) => 'без: ' + x));
+  // Вопрос о тарифе сам по себе не меняет способ получения в корзине.
+  if (p.info.deliv && !p.dishes.length && !p.address && p.zone === 'suburb') {
+    const fee = money(DELIVERY.courier_from_kzt), threshold = money(freeFrom('suburb'));
+    say(`За город доставка бесплатна от ${threshold} из каждого ресторана. Ниже порога курьер от ${fee}, точную цену назовёт оператор.`,
+      `Қала сыртына әр мейрамханадан ${threshold} бастап жеткізу тегін. Сома аз болса, курьер ${fee} бастап, нақты бағаны оператор айтады.`);
+    reprompt(); return done();
+  }
+  if (p.info.deliv && !p.dishes.length && !p.address) { say(`Доставка ежедневно 10:00–24:00. По городу бесплатно от ${money(freeFrom('city'))}, за город (Нур-Сити, Келешек, Заречный, пригород) от ${money(freeFrom('suburb'))}. Если сумма меньше, курьер от ${money(DELIVERY.courier_from_kzt)}, точную цену назовёт оператор. На заказ нужно не меньше 60 минут.`, `Жеткізу күн сайын 10:00–24:00. Қала ішінде ${money(freeFrom('city'))} бастап тегін, қала сыртына (Нұр-Сити, Келешек, Заречный) ${money(freeFrom('suburb'))} бастап тегін. Сома аз болса, курьер ${money(DELIVERY.courier_from_kzt)} бастап, нақты бағаны оператор айтады. Кемінде 60 минут керек.`); reprompt(); return done(); }
   if (p.type) { if (d.type !== p.type && d.t && s.cart.length && (d.type || d.asap)) { d.req = d.asap ? { asap: true } : { h: Math.floor(minOf(d.t) / 60), m: minOf(d.t) % 60, day: dayOf(d.t) - dayOf(now), exact: true }; d.t = null; } d.type = p.type; }
   if (p.zone) { d.zone = p.zone; d.type ??= 'delivery'; }
   if (p.address) { d.address = p.address; d.type ??= 'delivery'; }
@@ -407,7 +571,6 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
   if (I.history && !p.dishes.length && !p.cuisine) { say('Личной истории заказов я не веду, чтобы не собирать данные гостей. Напишите, что брали, и я оформлю.', 'Жеке деректерді жинамау үшін бұрынғы тапсырыстарды сақтамаймын. Не алғаныңызды жазыңыз, рәсімдеймін.'); if (s.cart.length) reprompt(); return done(); }
   if (I.pay && !p.dishes.length && (!p.pay || !(p.address || p.time || s.await.includes('pay')))) { say('Оплатить можно наличными, картой или через Kaspi. В прототипе оплата имитируется, деньги не списываются.', 'Қолма-қол, картамен немесе Kaspi арқылы төлеуге болады. Прототипте төлем имитация, ақша алынбайды.'); reprompt(); return done(); }
   if (I.addr && !p.dishes.length) { const list = p.restaurant ? [p.restaurant] : RESTAURANTS.map((r) => r.name); say(list.map((r) => `• *${r}*: ${R[r].branches.map((b) => b.address).join(' и ')}`).join('\n'), list.map((r) => `• *${r}*: ${R[r].branches.map((b) => b.address).join('; ')}`).join('\n')); reprompt(); return done(); }
-  if (I.deliv && !p.dishes.length && !p.address) { say(`Доставка ежедневно 10:00–24:00. По городу бесплатно от ${money(7000)}, за город (Нур-Сити, Келешек, Заречный, пригород) от ${money(15000)}. Если сумма меньше, курьер от ${money(600)}, точную цену назовёт оператор. На заказ нужно не меньше 60 минут.`, `Жеткізу күн сайын 10:00–24:00. Қала ішінде ${money(7000)} бастап тегін, қала сыртына (Нұр-Сити, Келешек, Заречный) ${money(15000)} бастап тегін. Сома аз болса, курьер ${money(600)} бастап, нақты бағаны оператор айтады. Кемінде 60 минут керек.`); reprompt(); return done(); }
   if (p.who && !p.dishes.length && !p.people && p.budget == null) {
     say('Я AI-гид MK Family. Выбираю ресторан и блюда из меню восьми ресторанов под ваш вкус, бюджет и число гостей, учитываю часы работы и доставку, а готовый заказ передаю оператору.', 'Мен MK Family тобының AI-гидімін. Сегіз мейрамхананың мәзірінен талғамыңызға, бюджетке және адам санына сай тағам таңдаймын, жұмыс уақыты мен жеткізуді ескеремін, дайын тапсырысты операторға беремін.');
     say('Напишите, например: «азиатское на двоих до 7 000 ₸».', 'Мысалы, былай жазыңыз: «екі адамға азиялық, 7 000 ₸ дейін».');
@@ -494,26 +657,61 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
     s.pending = null; buttons.length = 0;
   }
 
-  // --- «вместо X — Y» и «убери X» ---
-  if (p.dishes.length && s.cart.length && (p.op === 'remove' || p.op === 'replace')) {
-    let rem = p.dishes, addList = [];
-    if (p.op === 'replace') {
-      const m = p.n.match(/^(.*?)вместо\s+(.+)$/) || null; const rp = p.n.match(/(?:замени|поменяй)[а-я]*\s+(.+?)\s+на\s+(.+)$/) || p.n.match(/^(.+?)\s+орнына\s+(.+)$/);
-      let a, b;
-      if (rp) { a = rp[1]; b = rp[2]; } else if (m) { const pre = findDish(m[1]); if (pre?.items) { b = m[1]; a = m[2]; } else { const w = m[2].split(/\s+/); let cutAt = 1; while (cutAt < w.length && !findDish(w.slice(cutAt).join(' '))?.items) cutAt++; a = w.slice(0, 1).join(' '); b = w.slice(1).join(' '); } }
-      const da = a && findDish(a), db = b && findDish(b); if (da?.items && db?.items) { rem = [da]; addList = [{ ...db, qty: null }]; }
-    }
-    let removed = null;
-    for (const x of rem) { const hit = s.cart.find((c) => x.items.includes(BY_ID[c.id]) || x.pool?.includes(BY_ID[c.id])); if (hit) { removed = { ...hit }; if (x.qty && x.qty < hit.qty) hit.qty -= x.qty; else s.cart = s.cart.filter((c) => c !== hit); } }
-    if (removed) {
-      const r0 = BY_ID[removed.id].restaurant;
-      if (addList.length) { const inR = addList[0].pool.filter((m) => m.restaurant === r0); const it = defaultItem(inR.length ? (addList[0].items.filter((m) => m.restaurant === r0).length ? addList[0].items.filter((m) => m.restaurant === r0) : inR) : addList[0].items, qNow(), now, r0); s.cart = merge([...s.cart, { id: it.id, qty: removed.qty }]); say(`Заменил ${nm(BY_ID[removed.id])} на ${nm(it)}${it.restaurant !== r0 ? ` (это ${it.restaurant}, доставка считается отдельно)` : ''}.`, `${nm(BY_ID[removed.id])} орнына ${nm(it)} қостым.`); } else say(`Убрал ${nm(BY_ID[removed.id])}.`, `${nm(BY_ID[removed.id])} алып тастадым.`);
-      if (!s.cart.length) { s.step = 'idle'; s.pending = null; say('Заказ теперь пустой. Что подобрать?', 'Тапсырыс бос қалды. Не ұсынайын?'); return done(); }
-      s.auto = false; return showCart();
-    }
-    if (p.op === 'remove') { say('Такой позиции в заказе нет.', 'Тапсырыста мұндай позиция жоқ.'); reprompt(); return done(); }
+  if (p.op === 'replace' && !s.cart.length && p.dishes.length) {
+    say('Заказ пока пустой. Что подобрать?', 'Тапсырыс бос. Не ұсынайын?');
+    return done();
   }
-
+  // Проверяем обе стороны замены до изменения корзины.
+  if (p.dishes.length && s.cart.length && (p.op === 'remove' || p.op === 'replace')) {
+    const reject = (ru, kk) => {
+      s.pending = null;
+      if (s.step === 'confirm') s.step = 'checkout';
+      say(ru, kk);
+      return done();
+    };
+    const invalid = () => reject('Уточните блюда и количество. Заказ не изменён.', 'Тағам мен санын нақтылаңыз. Тапсырыс өзгерген жоқ.');
+    const absent = () => reject('Такой позиции в заказе нет.', 'Тапсырыста мұндай позиция жоқ.');
+    if (/(?:^|\s)(?:0+|-\d+)(?=\s|$)/.test(p.n)) return invalid();
+    const match = x => s.cart.find(c => x.items.includes(BY_ID[c.id]));
+    if (p.op === 'replace') {
+      let [from, to] = p.dishes;
+      const instead = p.n.match(/^(.*?)вместо\s+(.+)$/);
+      if (instead && instead[1].trim()) [from, to] = [to, from];
+      else if (instead && !to) {
+        const words = instead[2].split(/\s+/);
+        from = findDish(words[0]); to = findDish(words.slice(1).join(' '));
+      }
+      if (!to?.items || !to.inRest || to.missing.length || p.absent) return reject('Не нашёл такую замену в меню. Заказ не изменён.', 'Мәзірден мұндай балама таппадым. Тапсырыс өзгерген жоқ.');
+      if (p.dishes.length > 2 || !from?.items || from.missing.length) return invalid();
+      const hit = match(from);
+      if (!hit) return absent();
+      const remove = from.qty ?? hit.qty, qty = to.qty ?? remove;
+      if (remove > hit.qty || qty > MAXQ) return invalid();
+      const old = BY_ID[hit.id], options = to.items.filter(m => allowed(m, q) && servable(m.restaurant, qNow(), now));
+      const it = defaultItem(options, qNow(), now, old.restaurant);
+      if (!it) {
+        if (q.allergy) out.push(allergyNote());
+        return reject('Замена не подходит по ограничениям или времени. Заказ не изменён.', 'Шектеулерге немесе уақытқа байланысты ауыстыра алмаймын. Тапсырыс өзгерген жоқ.');
+      }
+      const existing = s.cart.find(c => c.id === it.id);
+      if ((existing?.qty || 0) + qty - (existing === hit ? remove : 0) > MAXQ) return invalid();
+      hit.qty -= remove;
+      s.cart = merge([...s.cart, { id: it.id, qty }]);
+      say(`Заменил ${nm(old)} на ${nm(it)}${it.restaurant !== old.restaurant ? ` (это ${it.restaurant}, доставка считается отдельно)` : ''}.`, `${nm(old)} орнына ${nm(it)} қостым.${it.restaurant !== old.restaurant ? ` Бұл ${it.restaurant}, жеткізу бөлек есептеледі.` : ''}`);
+    } else {
+      const beforeRemoval = out.length;
+      for (const x of p.dishes) {
+        const hit = !x.missing.length && match(x);
+        if (!hit) continue;
+        hit.qty -= x.qty ?? hit.qty;
+        s.cart = s.cart.filter(c => c.qty > 0);
+        say(`Убрал ${nm(BY_ID[hit.id])}.`, `${nm(BY_ID[hit.id])} алып тастадым.`);
+      }
+      if (out.length === beforeRemoval) return absent();
+      if (!s.cart.length) { s.step = 'idle'; s.pending = null; say('Заказ теперь пустой. Что подобрать?', 'Тапсырыс бос қалды. Не ұсынайын?'); return done(); }
+    }
+    s.auto = false; return showCart();
+  }
   if (p.op === 'remove' && p.dishes.length && !s.cart.length) { const it = defaultItem(p.dishes[0].items, qNow(), now); say(`Заказ пока пустой, убирать нечего. Хотите заказать ${nm(it)} за ${money(it.price)}?`, `Тапсырыс әзірге бос, алып тастайтын ештеңе жоқ. ${nm(it)} (${money(it.price)}) тапсырыс бересіз бе?`); s.pending = { k: 'add', id: it.id }; btn(['Да', 'Иә'], ['Нет', 'Жоқ']); return done(); }
 
   // --- названы конкретные блюда ---
@@ -530,8 +728,13 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
     const m = BY_ID[pend.id];
     const named = p.dishes.some((x) => x.items.some((i) => i.id === pend.id));
     if (p.yes && !named && /^\s*(?:оформ|расимд)[а-я]*[\s.!]*$/.test(p.n)) { p.yes = false; p.no = true; } // «Оформить» это про заказ, а не согласие на добавку
+    if ((p.yes || named) && !p.no && overLimit([...s.cart, { id: pend.id, qty: 1 }])) {
+      s.pending = null;
+      say('Добавка превысит лимит, не добавляю.', 'Қосымша шектен асады, қоспаймын.');
+      return proceed();
+    }
     if ((p.yes || named) && !p.no && !allowed(m, q)) { s.pending = null; say(`${nm(m)} под ваши ограничения не подходит, не добавляю.`, `${nm(m)} шектеулеріңізге сай емес, қоспаймын.`); return proceed(); }
-    if ((p.yes || named) && !p.no) { s.cart = merge([...s.cart, { id: pend.id, qty: 1 }]); s.pending = null; store?.stat('upsellTaken'); say(`Добавил ${nm(m)}. Сумма: ${money(total(s.cart))}.`, `${nm(m)} қостым. Барлығы: ${money(total(s.cart))}.`); return proceed(); }
+    if ((p.yes || named) && !p.no) { s.cart = merge([...s.cart, { id: pend.id, qty: 1 }]); s.extraId = pend.id; s.pending = null; store?.stat('upsellTaken'); say(`Добавил ${nm(m)}. Сумма: ${money(total(s.cart))}.`, `${nm(m)} қостым. Барлығы: ${money(total(s.cart))}.`); return proceed(); }
     if (p.no) { s.pending = null; if (!checkoutInfo && !prefChanged) say('Хорошо, без добавок.', 'Жақсы, қоспаймыз.'); if (!prefChanged) return proceed(); }
     if (checkoutInfo && !prefChanged) { s.pending = null; return proceed(); }
   }
@@ -543,18 +746,29 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
   if (pend?.k === 'add' && !prefChanged) {
     if (p.yes && !allowed(BY_ID[pend.id], q)) { s.pending = null; say(`${nm(BY_ID[pend.id])} под ваши ограничения не подходит, подобрал другое.`, `${nm(BY_ID[pend.id])} шектеулеріңізге сай емес, басқасын таңдадым.`); return suggest(); }
     if (p.yes) { s.cart = merge([...(s.auto && s.step === 'offer' ? [] : s.cart), { id: pend.id, qty: pend.qty || 1 }]); s.auto = false; s.pending = { k: 'accept' }; s.step = 'offer'; log('queries', BY_ID[pend.id].restaurant); return showCart(); }
+    if (checkoutInfo && !p.no && !p.other) {
+      const m = BY_ID[pend.id];
+      say(`Есть ${nm(m)} в *${m.restaurant}* за ${money(m.price)}. Подойдёт?`, `*${m.restaurant}* мейрамханасында ${nm(m)} бар, ${money(m.price)}. Сәйкес пе?`);
+      btn(['Да', 'Иә'], ['Нет', 'Жоқ']);
+      return done();
+    }
     if (p.no || p.other) { s.pending = null; if (s.cart.length) { reprompt(); return done(); } if (!s.asked) return clarify(); return suggest(); }
   }
   if (s.step === 'confirm' && !prefChanged) {
-    if (checkoutInfo) { s.pending = null; if (!p.yes || p.time || p.address || p.type) return proceed(); }
-    if (p.yes && pend?.k === 'confirm') return place();
-    if (p.no || /измен|озгерт/.test(p.n)) { s.await = ['time', 'address', 'pay']; say('Что поменять? Можно написать «убери колу», «добавь айран», другое время, адрес или оплату.', 'Нені өзгертеміз? «Коланы алып таста», «айран қос» деп немесе басқа уақыт, мекенжай, төлем түрін жазыңыз.'); return done(); }
+    if (checkoutInfo) { s.pending = null; return proceed(); }
+    if (finalYes && pend?.k === 'confirm') {
+      // Согласие без принятого провайдером резюме только повторяет проверку заказа.
+      if (s.channel === 'whatsapp' && !pend.waAccepted) return proceed();
+      return place();
+    }
+    if (p.no || /измен|озгерт/.test(p.n)) { s.pending = null; s.step = 'checkout'; s.await = ['time', 'address', 'pay']; say('Что поменять? Можно написать «убери колу», «добавь айран», другое время, адрес или оплату.', 'Нені өзгертеміз? «Коланы алып таста», «айран қос» деп немесе басқа уақыт, мекенжай, төлем түрін жазыңыз.'); return done(); }
   }
   if (s.step === 'offer' && s.cart.length && !prefChanged) {
     if ((p.pick === 2 || /второй|екинши/.test(p.n)) && s.alt) { const a = s.alt; s.alt = s.cart; s.cart = a; s.auto = true; log('queries', BY_ID[a[0].id].restaurant); say(`Берём *${BY_ID[a[0].id].restaurant}*:\n${cartText()}\n*Итого: ${money(total(s.cart))}*`, `*${BY_ID[a[0].id].restaurant}* аламыз:\n${cartText()}\n*Барлығы: ${money(total(s.cart))}*`); return proceed(); }
     if (p.pick) { say('Других вариантов сейчас на экране нет.', 'Қазір басқа нұсқа жоқ.'); reprompt(); return done(); }
     if (p.no && !checkoutInfo && !s.auto && !p.other) { say('Хорошо, не оформляю. Напишите, что изменить: другое блюдо, «убери…», «добавь…», бюджет или число гостей.', 'Жақсы, рәсімдемеймін. Нені өзгертейік: басқа тағам, «алып таста…», «қос…», бюджет немесе адам саны?'); btn(['Другой вариант', 'Басқа нұсқа'], ['Отменить', 'Бас тарту']); return done(); }
     if (p.other || (p.no && !checkoutInfo)) { s.prevRest ??= []; s.prevRest.push(BY_ID[s.cart[0].id].restaurant); return other(); }
+    if (p.pricier && q.limit != null) return suggest();
     if (p.cheap || p.pricier) { const t0 = total(s.cart); if (p.pricier) { const b = Math.max(q.budget || 0, t0 * 1.6); if (q.budget) { say(`По вашей просьбе беру дороже, без оглядки на ${money(q.budget)}.`, `Сұрауыңыз бойынша ${money(q.budget)} шегіне қарамай, қымбатырағын аламын.`); q.budget = null; } return suggest({ budget: b }); }
       if (s.topicFam?.items?.length && s.cart.length === 1) { // просили бешбармак подешевле: сначала ищем тот же бешбармак
         const cur = BY_ID[s.cart[0].id], less = s.topicFam.items.filter((m) => m.price < cur.price && m.servings === 1 && !['combo', 'company', 'kids'].includes(m.kind) && allowed(m, q) && servable(m.restaurant, qNow(), now)).sort((a, b) => a.conflict - b.conflict || b.price - a.price);
@@ -562,7 +776,7 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
         if (it) { s.cart = [{ id: it.id, qty: s.cart[0].qty }]; s.upsold = false; say('Вот вариант дешевле.', 'Міне, арзанырақ нұсқа.'); return showCart(); }
         say(`Дешевле, чем ${nm(cur)}, такого же блюда нет.`, `${nm(cur)} сияқты бұдан арзан тағам жоқ.`);
       }
-      const r = recommend({ ...qNow(), budget: Math.round(t0 * 0.85) }, now); const o = r.options.filter((x) => x.total < t0).sort((a, b) => a.total - b.total)[0] || (() => { const c = cheapest({ ...qNow(), budget: null, restaurant: null, cuisine: null }, now); return c && c.total < t0 ? c : null; })(); if (o) { present(o, null, { intro: L('Вот вариант дешевле.', 'Міне, арзанырақ нұсқа.') }); return done(); } say('Дешевле под ваш запрос уже не соберу, цены беру из меню.', 'Сұрауыңызға сай бұдан арзан жинай алмаймын.'); reprompt(); return done(); }
+      const r = recommend({ ...qNow(), budget: Math.min(Math.round(t0 * 0.85), q.limit == null ? Infinity : foodBudget()) }, now); const o = r.options.filter((x) => x.total < t0).sort((a, b) => a.total - b.total)[0] || (() => { const c = cheapest({ ...qNow(), budget: null, restaurant: null, cuisine: null }, now); return c && c.total < t0 ? c : null; })(); if (o) { present(o, null, { intro: L('Вот вариант дешевле.', 'Міне, арзанырақ нұсқа.') }); return done(); } say('Дешевле под ваш запрос уже не соберу, цены беру из меню.', 'Сұрауыңызға сай бұдан арзан жинай алмаймын.'); reprompt(); return done(); }
     if (p.yes || p.pick === 1 || checkoutInfo) return proceed();
   }
   if (s.step === 'checkout' && s.cart.length && !prefChanged) {
@@ -586,6 +800,7 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
       if (checkoutInfo) return proceed();
       reprompt(); return done();
     }
+    if (p.budget != null && !p.people && q.limit != null && !bad.length) return proceed();
     if (p.budget != null && !p.people && onlyBudget() && total(s.cart) <= q.budget && total(s.cart) >= q.budget * 0.5) { say(`Набор за ${money(total(s.cart))} укладывается в ${money(q.budget)}.`, `${money(total(s.cart))} жиынтық ${money(q.budget)} бюджетке сыяды.`); if (checkoutInfo) return proceed(); reprompt(); return done(); }
     if (!s.auto && bad.length && !p.people) { say(`Под это ограничение не подходит: ${bad.map((x) => nm(BY_ID[x.id])).join(', ')}. Подобрал замену.`, `Бұл шектеуге сәйкес емес: ${bad.map((x) => nm(BY_ID[x.id])).join(', ')}. Орнына басқасын таңдадым.`); }
     const r = q.restaurant || (s.auto ? BY_ID[s.cart[0].id].restaurant : BY_ID[s.cart[0].id].restaurant);
@@ -658,6 +873,12 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
     if (q.budget && sum > q.budget * 1.6) t.push(L(`За ${money(q.budget)} не получится: цены беру из меню, менять их не могу.`, `${money(q.budget)} сомасына болмайды: бағалар мәзірден алынады.`));
     else if (q.budget && sum > q.budget) t.push(L(`Это на ${money(sum - q.budget)} выше вашего бюджета ${money(q.budget)}. Напишите «дешевле», если нужно уложиться.`, `Бұл ${money(q.budget)} бюджеттен ${money(sum - q.budget)} артық. Сыйдыру керек болса, «арзанырақ» деп жазыңыз.`));
     out.push(t.join('\n\n'));
+    if (s.sub) {
+      s.pending = s.sub; s.sub = null;
+      btn(['Да', 'Иә'], ['Нет, другое', 'Жоқ, басқа']);
+      return done();
+    }
+    if (overLimit()) return blocked();
     if (s.step === 'checkout' || s.step === 'confirm') return proceed();
     s.pending = { k: 'accept' };
     if (p.yes || p.type || p.address || (p.time && d.type)) return proceed();
@@ -710,6 +931,10 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
         const good = servable(pick.restaurant, qNow(), now) && allowed(pick, q) ? pick : it;
         const n = x.qty || 1;
         a.push(`Есть ${nm(good)} в *${good.restaurant}* за ${money(good.price)}. Подойдёт?`); b.push(`*${good.restaurant}* мейрамханасында ${nm(good)} бар, ${money(good.price)}. Сәйкес пе?`);
+        if ((x.rest && good.restaurant !== x.rest) || s.cart.some(c => BY_ID[c.id].restaurant !== good.restaurant)) {
+          a.push('Доставка из другого ресторана считается отдельно.');
+          b.push('Басқа мейрамханадан жеткізу бөлек есептеледі.');
+        }
         say(a.join(' '), b.join(' ')); s.sub = { k: 'add', id: good.id, qty: Math.min(n, MAXQ) };
         if (x.rest && !x.inRest) q.restaurant = null;
         continue;
@@ -765,7 +990,6 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
     }
     // закрытые рестораны
     for (const r of new Set(add.map((x) => BY_ID[x.id].restaurant))) if (!servable(r, qNow(), now)) { const t = nearest(r, d.type || 'delivery', now, d.t || now); const asked = d.req && !d.req.asap && d.req.h != null; s.saidT = t; notes.push(noCourier(r, t) || L(`${r} ${isOpen(r, now) ? 'сегодня уже не успеет' : 'сейчас закрыт'} (работает ${hoursText(r)}). Возьму как предзаказ, ближайшее время: ${when(t, now)}.`, `${r} ${isOpen(r, now) ? 'бүгін үлгермейді' : 'қазір жабық'} (${hoursText(r)}). Алдын ала тапсырыс, ең жақын уақыт: ${when(t, now, 'kz')}.`)); d.req = asked ? null : { asap: true }; d.t = asked ? t : null; /* назвали «завтра к 11:00», значит в заказе будет именно оно */ } else { const x = timeIntro(r) || lateNote(r); if (x) notes.push(x); }
-    s.sub = null;
     let cart = base.map((x) => ({ ...x }));
     for (const x of add) { const ex = cart.find((c) => c.id === x.id); if (ex) ex.qty = x.set ? x.qty : p.op === 'add' || p.picked ? ex.qty + x.qty : Math.max(ex.qty, x.qty); /* повторили то же блюдо: это уточнение, а не ещё одна порция */ else cart.push({ id: x.id, qty: x.qty }); }
     if (cart.some((x) => x.qty > MAXQ)) { cart = cart.map((x) => ({ ...x, qty: Math.min(x.qty, MAXQ) })); notes.push(L(`Больше ${MAXQ} порций одной позиции оформляет оператор.`, `Бір позициядан ${MAXQ} порциядан артығын оператор рәсімдейді.`)); }
@@ -787,13 +1011,18 @@ export function handle(s, text, { now = nowMin(), store, parsed, offtopic, act, 
     return showCart();
   }
   function place() {
+    if (overLimit()) return blocked();
     if (s.cart.some((x) => !allowed(BY_ID[x.id], q))) return proceed(); // заказ, нарушающий ограничения гостя, не оформляется никаким путём
     const type = d.type;
     if (!orderRests().every((r) => fits(r, type, d.t, now, d.branch))) { const t = nearest(orderRests(), type, now, now, d.branch); d.t = null; say(`Пока мы переписывались, к выбранному времени уже не успеть. Ближайшее: *${when(t, now)}*. Подойдёт?`, `Таңдалған уақытқа енді үлгермейміз. Ең жақыны: *${when(t, now, 'kz')}*. Сәйкес пе?`); s.pending = { k: 'time', t }; s.step = 'checkout'; btn(['Да', 'Иә'], ['Другое время', 'Басқа уақыт']); return done(); }
     const g = groups(s.cart);
-    const o = store ? store.order({ user: s.mask, channel: s.channel, lang: s.lang, groups: g.map((x) => ({ restaurant: x.restaurant, total: x.total, delivery: type === 'delivery' ? (x.total >= freeFrom(d.zone) ? 0 : DELIVERY.courier_from_kzt) : null, items: x.items.map((i) => ({ id: i.id, name: nameRu(BY_ID[i.id]), price: BY_ID[i.id].price, qty: i.qty })) })), total: total(s.cart), type, zone: d.zone || null, address: type === 'delivery' ? d.address : g.map((x) => R[x.restaurant].branches[x.restaurant === TRA ? d.branch : 0].address).join('; '), t: d.t, when: when(d.t, now), pay: d.pay, people: q.people || null, notes: noteList(true) }) : { no: 101 };
+    // Сравниваем с той же итоговой корзиной без принятой добавки, по последней зоне.
+    const id = s.extraId, bill = estimate(s.cart, d);
+    const extra = id && s.cart.some(x => x.id === id && x.qty === 1)
+      ? { id, price: BY_ID[id].price, delta: bill.minimum - estimate(s.cart.filter(x => x.id !== id), d).minimum } : null;
+    const o = store ? store.order({ ...bill, extra, limit: q.limit, user: s.mask, channel: s.channel, lang: s.lang, groups: g.map((x) => ({ restaurant: x.restaurant, total: x.total, delivery: type === 'delivery' ? (x.total >= freeFrom(d.zone) ? 0 : DELIVERY.courier_from_kzt) : null, items: x.items.map((i) => ({ id: i.id, name: nameRu(BY_ID[i.id]), price: BY_ID[i.id].price, qty: i.qty })) })), total: total(s.cart), type, zone: d.zone || null, address: type === 'delivery' ? d.address : g.map((x) => R[x.restaurant].branches[x.restaurant === TRA ? d.branch : 0].address).join('; '), t: d.t, when: when(d.t, now), pay: d.pay, people: q.people || null, notes: noteList(true) }) : { no: 101 };
     s.orderNo = o.no; s.step = 'placed'; s.pending = null; s.await = [];
-    if (q.allergy) store?.request({ user: s.mask, type: 'аллергия', text: `Заказ №${o.no}: ${noteList(true).join('; ')}` });
+    if (q.allergy) allergyAlert(q.allergens || [], o.no);
     const rs = orderRests();
     say(`Заказ *№${o.no}* принят и передан оператору.\n${rs.join(' + ')}, ${money(total(s.cart))}, ${type === 'delivery' ? 'доставка' : 'самовывоз'} ${when(d.t, now)}.\nОператор подтвердит итоговую цену${type === 'delivery' && g.some((x) => x.total < freeFrom(d.zone)) ? ' и курьера' : ''}. Приятного аппетита!`, `*№${o.no}* тапсырыс қабылданып, операторға жіберілді.\n${rs.join(' + ')}, ${money(total(s.cart))}, ${type === 'delivery' ? 'жеткізу' : 'өзіңіз алып кетесіз'}: ${when(d.t, now, 'kz')}.\nСоңғы бағаны оператор растайды. Ас болсын!`);
     return { ...done(), order: o };

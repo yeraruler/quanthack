@@ -3,7 +3,9 @@ const UI = { // подписи интерфейса: русский, қазақ�
   add: ['Добавить', 'Қосу', 'Add'], pick: ['Выбрать', 'Таңдау', 'Choose'], inOrder: ['В заказе', 'Тапсырыста', 'In order'], hot: ['Острое', 'Ащы', 'Spicy'], count: ['вариантов: ', 'нұсқа: ', 'options: '], all: ['Показать все', 'Барлығын көрсету', 'Show all'], close: ['Закрыть', 'Жабу', 'Close'],
   less: ['Меньше', 'Азайту', 'Less'], more: ['Больше', 'Көбейту', 'More'], remove: ['Убрать', 'Алып тастау', 'Remove'], order: ['Ваш заказ', 'Тапсырысыңыз', 'Your order'], orderNo: ['Заказ №', 'Тапсырыс №', 'Order No. '], empty: ['Пока пусто. Напишите, чего хочется, и выберите блюдо.', 'Әзірге бос. Не қалайтыныңызды жазып, тағам таңдаңыз.', 'Nothing here yet. Tell the guide what you feel like and choose a dish.'],
   sent: ['Передан оператору. Статус придёт в чат.', 'Операторға жіберілді. Мәртебесі чатқа келеді.', 'Sent to the operator. Status updates will come to the chat.'], freeCity: ['Доставка по городу бесплатная', 'Қала ішінде жеткізу тегін', 'City delivery is free'], freeFar: ['Доставка за город бесплатная', 'Қала сыртына жеткізу тегін', 'Delivery outside the city is free'], leftCity: ['Ещё # до бесплатной доставки по городу', 'Қала ішіндегі тегін жеткізуге дейін #', '# more for free city delivery'], leftFar: ['Ещё # до бесплатной доставки за город', 'Қала сыртына тегін жеткізуге дейін #', '# more for free delivery outside the city'],
-  total: ['Итого', 'Барлығы', 'Total'], guests: ['Гостей: ', 'Қонақ: ', 'Guests: '], budget: ['Бюджет ', 'Бюджет ', 'Budget '], delivery: ['Доставка', 'Жеткізу', 'Delivery'], pickup: ['Самовывоз', 'Өзі алып кету', 'Pickup'], go: ['Оформить заказ', 'Рәсімдеу', 'Place order'], goText: ['Оформить', 'Рәсімдеу', 'Place order'], typing: ['Гид печатает', 'Гид жазып жатыр', 'The guide is typing'], error: ['Ошибка, попробуйте ещё раз.', 'Қате, қайталап көріңіз.', 'Something went wrong, please try again.'],
+  message: ['Сообщение', 'Хабарлама', 'Message'],
+  from: ['С доставкой от ', 'Жеткізумен кемінде ', 'With delivery from '], limit: ['Лимит ', 'Шек ', 'Limit '],
+  total: ['За блюда', 'Тағамдар', 'Food subtotal'], guests: ['Гостей: ', 'Қонақ: ', 'Guests: '], budget: ['Бюджет ', 'Бюджет ', 'Budget '], delivery: ['Доставка', 'Жеткізу', 'Delivery'], pickup: ['Самовывоз', 'Өзі алып кету', 'Pickup'], go: ['Оформить заказ', 'Рәсімдеу', 'Place order'], goText: ['Оформить', 'Рәсімдеу', 'Place order'], typing: ['Гид печатает', 'Гид жазып жатыр', 'The guide is typing'], error: ['Ошибка, попробуйте ещё раз.', 'Қате, қайталап көріңіз.', 'Something went wrong, please try again.'],
   offline: ['Нет связи с сервером. Проверьте интернет и отправьте ещё раз.', 'Сервермен байланыс жоқ. Интернетті тексеріп, қайта жіберіңіз.', 'No connection to the server. Check your internet and send it again.'],
 };
 Object.assign(UI, {
@@ -171,9 +173,10 @@ function openPrefs() {
 $('prefsB').onclick = openPrefs;
 function show(x) { if (x.cards) windowOf(x.cards); else bubble(x.t, x.c, x.v); }
 function add(x) { S.h.push(x); save(); show(x); }
-function quick(list) {
+function quick(list, retry) {
+  S.retry = retry;
   document.querySelectorAll('.q').forEach((x) => x.remove()); S.q = list || []; save(); if (!S.q.length) return;
-  log.append(el('div', 'q flex flex-wrap gap-2', ...S.q.map((t, i) => button(i ? 'btn-line' : 'btn-main', () => send(t), t)))); down();
+  log.append(el('div', 'q flex flex-wrap gap-2', ...S.q.map((t, i) => button(i ? 'btn-line' : 'btn-main', () => send(t, undefined, undefined, retry), t)))); down();
 }
 
 // ---------- заказ ----------
@@ -201,9 +204,10 @@ function cart(c) {
     if (c.type !== 'pickup' && !c.no) { const far = c.zone === 'suburb' ? 'Far' : 'City'; box.append(el('div', 'pt-3', track(g), el('p', 'text-[14px] text-mut mt-1.5', g.total >= g.free ? t('free' + far) : t('left' + far).replace('#', money(g.free - g.total))))); }
   });
   box.append(el('div', 'flex justify-between text-xl font-bold tabular-nums pt-4', el('span', '', t('total')), el('span', '', money(sum))));
-  const facts = [['users', c.people && t('guests') + c.people], ['wallet', c.budget && t('budget') + money(c.budget)], [c.type === 'pickup' ? 'store' : 'bike', c.type && t(c.type)], ['map-pin', c.address], ['clock', c.when]].filter((f) => f[1]);
+  if (c.type === 'delivery' && c.minimum != null) box.append(el('p', 'font-semibold', t('from') + money(c.minimum)));
+  const facts = [['users', c.people && t('guests') + c.people], ['wallet', c.limit != null ? t('limit') + money(c.limit) : c.budget && t('budget') + money(c.budget)], [c.type === 'pickup' ? 'store' : 'bike', c.type && t(c.type)], ['map-pin', c.address], ['clock', c.when]].filter((f) => f[1]);
   if (facts.length) box.append(el('ul', 'grid gap-2 mt-4 pt-4 border-t border-line text-[15px]', ...facts.map(([n, t]) => el('li', 'flex gap-2.5 text-ink', icon(n, 'i text-link'), el('span', 'min-w-0 wrap-anywhere', t)))));
-  if (!c.no && c.step === 'offer') box.append(button('btn-main w-full mt-5', () => send(t('goText')), t('go')));
+  if (!c.no && c.step === 'offer' && !(c.limit != null && c.minimum > c.limit)) box.append(button('btn-main w-full mt-5', () => send(t('goText')), t('go')));
   mini.hidden = false; mini.replaceChildren(el('span', 'flex items-center gap-2.5 w-full min-w-0', icon('shopping-bag', 'i text-saf'), el('span', 'truncate', c.no ? t('orderNo') + c.no : c.groups.map((g) => g.restaurant).join(' + ')), el('span', 'ml-auto tabular-nums', money(sum)), icon('chevron-right')));
 }
 function sheet(open) { const a = $('cart'), was = a.classList.contains('open'); a.classList.toggle('open', open); document.querySelector('main').inert = open; document.querySelector('header').inert = open; if (open) a.querySelector('.step')?.focus(); else if (was) $('mini').focus({ preventScroll: true }); }
@@ -220,14 +224,16 @@ function party() {
   const m = [...log.querySelectorAll('.m.ord')].at(-1); if (!m) return; const s = icon('check', 'i w-7! h-7! text-ok mb-1 block'); m.prepend(s); down();
   requestAnimationFrame(() => { const p = s.querySelector('use'); if (!calm.matches && p) lib.animate(s, { transform: ['scale(0)', 'scale(1.25)', 'scale(1)'] }, { duration: 0.5 }); });
 }
-async function send(text, act, audio) {
-  text = text.trim(); if (!text || busy) return; busy = true; sheet(false); leave(); quick(); let wait; if (audio) { bubble(text, 'u'); wait = log.lastChild; } else add({ t: text, c: 'u' });
+async function send(text, act, audio, retry) {
+  if (retry && retry.until <= Date.now()) { quick(); add({ t: t('error'), c: 'b' }); return; }
+  const msg = retry || { requestId: crypto.randomUUID?.() || mk(), lang: S.lang, langExplicit: !!S.langExplicit, until: Date.now() + 300_000 };
+  text = text.trim(); if (!text || busy) return; busy = true; if (!audio && !retry) S.langExplicit = false; sheet(false); leave(); quick(); let wait; if (audio) { bubble(text, 'u'); wait = log.lastChild; } else add({ t: text, c: 'u' });
   const w = thinking(); log.append(w); down();
   try {
-    const r = audio ? await fetch('/api/voice?id=' + S.id + '&lang=' + (S.lang || 'ru'), { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: audio }) : await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: S.id, lang: S.lang, text, act }) }); const j = await r.json(); w.remove(); wait?.remove();
+    const r = audio ? await fetch('/api/voice?id=' + S.id + '&lang=' + (S.lang || 'ru'), { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: audio }) : await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: S.id, lang: msg.lang, langExplicit: msg.langExplicit, requestId: msg.requestId, text, act }) }); const j = await r.json(); w.remove(); wait?.remove();
     if (audio) { if (j.heard) add({ t: j.heard, c: 'u', v: 1 }); else { add({ t: t(r.status === 422 ? 'unheard' : 'voiceDown'), c: 'b' }); busy = false; return; } }
-    if (j.cart) { if (S.lang !== j.cart.lang) { S.lang = j.cart.lang; labels(); } cart(j.cart); } add({ t: j.text || t('error'), c: j.order ? 'b ord' : 'b' }); if (j.cards) add({ cards: j.cards }); quick(j.buttons); toAnswer(); if (j.order) party();
-  } catch { w.remove(); wait?.remove(); add({ t: t('offline'), c: 'b' }); if (!act && !audio) quick([text]); }
+    if (j.cart) { if (!S.langExplicit && S.lang !== j.cart.lang) { S.lang = j.cart.lang; labels(); } cart(j.cart); } add({ t: j.text || t('error'), c: j.order ? 'b ord' : 'b' }); if (j.cards) add({ cards: j.cards }); quick(j.buttons); toAnswer(); if (j.order) party();
+  } catch { w.remove(); wait?.remove(); add({ t: t('offline'), c: 'b' }); if (!act && !audio) quick([text], msg); }
   busy = false; document.querySelectorAll('.d').forEach(mark); if (matchMedia('(min-width:1024px)').matches && !document.querySelector('dialog[open]')) $('t').focus({ preventScroll: true });
 }
 $('f').onsubmit = (e) => { e.preventDefault(); if (busy) return; const v = $('t').value; $('t').value = ''; send(v); };
@@ -263,7 +269,13 @@ if (navigator.mediaDevices?.getUserMedia && window.MediaRecorder) $('mic').oncli
 // сначала появление (0-39), потом бесконечная петля (40-111). Прозрачность и точная стыковка работают во всех браузерах.
 const guide = (() => {
   const IN = 40, LOOP = 72, FPS = 24, still = el('img', 'still'), c = el('canvas'), box = el('div', 'guide', still, c); box.setAttribute('aria-hidden', 'true'); still.alt = '';
-  still.src = '/assets/hero.webp'; still.hidden = true;
+  still.src = '/assets/hero.webp';
+  const net = navigator.connection;
+  if (calm.matches || net?.saveData || ['slow-2g', '2g', '3g'].includes(net?.effectiveType)) {
+    c.hidden = true;
+    return box;
+  }
+  still.hidden = true;
   const frames = []; let last = 0, at = 0, shown = -1, wait = false; const g = c.getContext('2d');
   const draw = async (i) => { wait = true; try { const b = await createImageBitmap(frames[i]); if (c.width !== b.width) { c.width = b.width; c.height = b.height; } g.clearRect(0, 0, c.width, c.height); g.drawImage(b, 0, 0); b.close(); shown = i; still.hidden = true; } catch { /* кадр пропускаем */ } wait = false; };
   const tick = (now) => {
@@ -332,15 +344,15 @@ function hello() {
 $('new').onclick = () => { if (!busy && !rec) hello(); };
 // подписи вокруг чата: язык меняется переключателем или сам, когда гость пишет на другом языке
 const place = (r, before) => button('row hover:bg-card!', () => { before?.(); openPlace(r); }, badge(r.name), el('div', 'min-w-0', el('b', 'block leading-snug', r.name), el('span', 'block text-[14px] leading-snug text-mut', r.about[L()].split(':')[0]), el('span', `block text-[14px] ${r.open ? 'text-mut' : 'text-bad font-semibold'}`, r.open ? r.hours : `${t('closed')}, ${r.hours}`)));
-function setLang(k) { S.lang = k; save(); if (S.h.length) { cart(S.cart); labels(); } else hello(); }
+function setLang(k) { S.lang = k; S.langExplicit = true; save(); if (S.h.length) { cart(S.cart); labels(); } else hello(); }
 function labels() {
-  document.documentElement.lang = S.lang === 'kz' ? 'kk' : S.lang || 'ru'; $('newT').textContent = t('fresh'); $('rsT').textContent = $('placesT').textContent = t('rests'); $('prefsB').setAttribute('aria-label', t('prefs')); themes(); $('t').placeholder = t(innerWidth < 480 ? 'hintS' : 'hint'); $('go').setAttribute('aria-label', t('send')); $('mic').setAttribute('aria-label', t('mic')); $('mic').title = t('mic');
+  document.documentElement.lang = S.lang === 'kz' ? 'kk' : S.lang || 'ru'; $('newT').textContent = t('fresh'); $('rsT').textContent = $('placesT').textContent = t('rests'); $('prefsB').setAttribute('aria-label', t('prefs')); themes(); $('t').setAttribute('aria-label', t('message')); $('cart').setAttribute('aria-label', t('order')); $('t').placeholder = t(innerWidth < 480 ? 'hintS' : 'hint'); $('go').setAttribute('aria-label', t('send')); $('mic').setAttribute('aria-label', t('mic')); $('mic').title = t('mic');
   segment($('lang'), LANGS, S.lang || 'ru', setLang);
   if (!rests.length) return; $('openNow').textContent = t('openNow').replace('#', rests.filter((r) => r.open).length);
   $('rs').replaceChildren(...rests.map((r) => place(r)));
 }
 S.lang ||= /^en/i.test(navigator.language) ? 'en' : /^kk/i.test(navigator.language) ? 'kz' : 'ru';
-if (S.h.length) { labels(); cart(S.cart); S.h.forEach(show); quick(S.q); } else { hello(); let been = false; try { been = localStorage.mkIn === '1'; } catch { /* приватный режим */ } if (!been) intro(); }
+if (S.h.length) { labels(); cart(S.cart); S.h.forEach(show); quick(S.q, S.retry); } else { hello(); let been = false; try { been = localStorage.mkIn === '1'; } catch { /* приватный режим */ } if (!been) intro(); }
 fetch('/api/info').then((r) => r.json()).then((l) => { rests = l; if (S.h.length || busy || rec) labels(); else hello(); }).catch(() => {});
 setInterval(async () => { if (busy || document.hidden || !S.h.length) return; try { (await (await fetch('/api/events?id=' + S.id)).json()).forEach((t) => add({ t, c: 'b ev' })); } catch { /* нет сети */ } }, 4000);
 // Клавиатура на iPhone не меняет высоту страницы, а накрывает её: подгоняем высоту сами, чтобы поле ввода всегда было видно

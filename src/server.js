@@ -1,14 +1,14 @@
 // Один сервер: веб-чат, webhook WhatsApp и панель ресторана. Сторонних пакетов для запуска не нужно, нужен Node 22.9+.
 import { createServer } from 'node:http';
 import { readFileSync, readdirSync } from 'node:fs';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { newSession, handle, setFromMenu, isMenuDone, MENU_DONE } from './dialog.js';
-import { Store, hide } from './store.js';
+import { Store, hide, extraSummary } from './store.js';
 import { cardsView, hasPhoto } from './cards.js';
 import { BY_ID, MENU, RESTAURANTS, title } from './menu.js';
 import { nameEn } from './en.js';
 import { toEn } from './en-text.js';
-import { groups, freeFrom, WHY } from './recommend.js';
+import { estimate, groups, freeFrom, WHY } from './recommend.js';
 import { isOpen, hoursText, nowMin, when } from './hours.js';
 import { parse, mergeParsed } from './nlu.js';
 import { understand, llmOn } from './llm.js';
@@ -33,6 +33,7 @@ setInterval(() => hits.clear(), 60e3).unref();
 function cartView(s) {
   const d = s.d;
   return {
+    ...estimate(s.cart, d), limit: s.prefs.limit,
     lang: s.lang, step: s.step, no: s.step === 'placed' ? s.orderNo : null, people: s.prefs.people || null, budget: s.prefs.budget || null,
     type: d.type || null, zone: d.zone || null, when: d.t ? when(d.t, nowMin(), s.lang) : null, address: d.type === 'delivery' ? d.address || null : null,
     groups: groups(s.cart).map((g) => ({ restaurant: g.restaurant, total: g.total, free: freeFrom(d.zone), items: g.items.map((x) => ({ id: x.id, name: (s.lang === 'en' ? nameEn : title)(BY_ID[x.id]), qty: x.qty, sum: BY_ID[x.id].price * x.qty })) })),
@@ -52,10 +53,41 @@ function record(store, s, before, text, parsed, r, act, voice) {
   if (store.data.requests[0] !== before.request) c.need = true;
 }
 
-export const reply = (id, channel, text, act, voice, lang) => lock('s:' + id, async () => { // сообщения одного гостя обрабатываем строго по очереди
+export const reply = (id, channel, text, act, voice, lang, requestId, langExplicit) => lock('s:' + id, async () => { // сообщения одного гостя обрабатываем строго по очереди
   let s = await db.session(id); const fresh = !s;
   if (fresh) { s = newSession(id, channel, channel === 'whatsapp' ? wa.cafeOf(id.split(':')[1]) : null); s.mask = Store.mask(id); if (['kz', 'en'].includes(lang)) s.lang = lang; } // язык, выбранный на входе; дальше решает язык фразы
-  s.last = Date.now();
+  const now = Date.now();
+  const recent = requestId && channel === 'web' ? (s.webReplies || []).filter(x => x.until > now) : null;
+  const cached = recent?.find(x => x.id === requestId);
+  if (cached && (!db.localFile || !cached.response.order)) return cached.response;
+  // Если процесс успел записать заказ, но ответ потерялся, возвращаем прежний номер.
+  // На диске только отпечаток пары (гость, запрос) и номер, без копии сессии.
+  const key = db.localFile && recent && createHash('sha256').update(id + ':' + requestId).digest('hex');
+  if (key) {
+    const data = await db.data();
+    const ticket = data.receipts?.find(x => x.key === key && x.until > now);
+    const o = ticket && data.orders.find(x => x.no === ticket.no);
+    if (o?.status === 'cancelled') {
+      const text = o.lang === 'en' ? `Order No. ${o.no} was cancelled.`
+        : o.lang === 'kz' ? `№${o.no} тапсырыс тоқтатылды.` : `Заказ №${o.no} отменён.`;
+      return { lang: o.lang, text, buttons: [] };
+    }
+    if (cached) return cached.response;
+    if (o) {
+      if (fresh) {
+        s.lang = o.lang; s.step = 'placed'; s.orderNo = o.no;
+        s.cart = o.groups.flatMap(g => g.items.map(({ id, qty }) => ({ id, qty })));
+        s.d = { type: o.type, zone: o.zone, t: o.t }; s.prefs.limit = o.limit;
+        await db.change(s.mask, () => {}, s);
+      }
+      const text = o.lang === 'en' ? `Order No. ${o.no} was already recorded. No duplicate created.`
+        : o.lang === 'kz' ? `№${o.no} тапсырыс бұрын тіркелген. Қайта жасалмады.`
+        : `Заказ №${o.no} уже зарегистрирован. Повторный заказ не создан.`;
+      return { lang: o.lang, text, order: o.no, buttons: [], cart: cartView(s) };
+    }
+  }
+  const selected = langExplicit === true && ['ru', 'kz', 'en'].includes(lang) ? lang : undefined;
+  s.last = now;
   let parsed = null, off = false; const menu = !act && isMenuDone(text) && s.step !== 'placed' && (s.cart.length > 0 || Boolean(s.mt));
   if (menu) parsed = parse('', { await: [] });
   else if (!act) {
@@ -71,14 +103,26 @@ export const reply = (id, channel, text, act, voice, lang) => lock('s:' + id, as
   if (channel === 'whatsapp') s.mt ??= randomBytes(16).toString('base64url'); // секретный ключ ссылки на меню: по нему видна только корзина, номера телефона в ссылке нет
   const r = await db.change(s.mask, (store) => {
     if (fresh) store.stat('dialogs');
-    const before = { askedAddress: s.await.includes('address'), request: store.data.requests[0] };
-    const x = act ? handle(s, text, { store, act }) : handle(s, text, { store, parsed, offtopic: off, menu });
-    record(store, s, before, text, parsed, x, act, voice); return x;
+    const before = { pending: s.pending, askedAddress: s.await.includes('address'), request: store.data.requests[0] };
+    const x = handle(s, text, { store, act, parsed, offtopic: off, menu, selected });
+    record(store, s, before, text, parsed, x, act, voice);
+    const response = { lang: s.lang, text: x.text, buttons: x.buttons, cards: cardsView(x.cards, s.lang), cart: channel === 'web' ? cartView(s) : undefined, order: x.order?.no };
+    if (key && x.order) {
+      const tickets = (store.data.receipts || []).filter(t => t.until > now);
+      store.data.receipts = [{ key, no: x.order.no, until: now + 600_000 }, ...tickets.slice(0, 499)];
+    }
+    // confirmText создаёт новый pending для каждого полного резюме, включая повтор.
+    if (channel === 'whatsapp' && s.pending?.k === 'confirm' && s.pending !== before.pending) {
+      response.waAttempt = s.pending.waAttempt = randomBytes(16).toString('hex');
+    }
+    // Ответ и переход диалога сохраняются вместе, до освобождения блокировки сессии.
+    if (recent) s.webReplies = [{ id: requestId, until: Date.now() + 600_000, response }, ...recent.slice(0, 7)];
+    return response;
   }, s);
   // ссылка нужна, пока гость выбирает; на адресе, оплате и подтверждении она мешает
   const pick = s.mt && (['idle', 'ask', 'offer'].includes(s.step) || s.pending?.k === 'upsell' || /меню|м[әа]з[іи]р|menu/i.test(text));
   if (pick) await db.put('wm:' + s.mt, id, 86400);
-  return { menu: pick ? s.mt : undefined, lang: s.lang, text: r.text, buttons: r.buttons, cards: cardsView(r.cards, s.lang), cart: channel === 'web' ? cartView(s) : undefined, order: r.order ? r.order.no : undefined };
+  return { ...r, menu: pick ? s.mt : undefined };
 });
 
 const toGuest = (id, r) => { const [, number, to] = id.split(':'); return wa.send(number, to, r).catch((e) => { console.error('WhatsApp', e.name); return false; }); }; // id: wa:<номер бота>:<номер гостя>
@@ -133,7 +177,7 @@ export const server = createServer(async (req, res) => {
       const post = req.method === 'POST'; if (post && !sameSite(req)) return json(res, 403, { error: 'origin' });
       const b = post ? await body(req, 1024) : { t: url.searchParams.get('t') };
       if (!/^[\w-]{22}$/.test(b.t || '')) return json(res, 400, { error: 'bad request' });
-      if (post && (!Object.hasOwn(BY_ID, String(b.id)) || !Number.isInteger(b.qty) || b.qty < 0 || b.qty > 50)) return json(res, 400, { error: 'bad act' });
+      if (post && (typeof b.id !== 'string' || !Object.hasOwn(BY_ID, b.id) || !Number.isInteger(b.qty) || b.qty < 0 || b.qty > 50)) return json(res, 400, { error: 'bad act' });
       const id = await db.get('wm:' + b.t); if (!id) return json(res, 404, { error: 'expired' });
       await wa.sync();
       return lock('s:' + id, async () => {
@@ -145,11 +189,12 @@ export const server = createServer(async (req, res) => {
 
     if (path === '/api/chat' && req.method === 'POST') {
       const b = await body(req, 8192);
-      if (!/^[a-z0-9-]{8,64}$/i.test(b.id || '') || typeof b.text !== 'string' || !b.text.trim()) return json(res, 400, { error: 'bad request' });
+      if (typeof b.id !== 'string' || !/^[a-z0-9-]{8,64}$/i.test(b.id) || typeof b.text !== 'string' || !b.text.trim()) return json(res, 400, { error: 'bad request' });
+      if (b.requestId !== undefined && (typeof b.requestId !== 'string' || !/^[a-z0-9_-]{1,64}$/i.test(b.requestId))) return json(res, 400, { error: 'bad requestId' });
       if (limited('c' + b.id, 60) || limited('i' + ip(req), 300)) return json(res, 429, { text: 'Слишком много сообщений подряд, подождите минуту.', buttons: [] });
       let act; // нажатие на карточку или количество: принимаем только блюдо из базы
-      if (b.act != null) { const { id, qty, add } = b.act; if (!Object.hasOwn(BY_ID, String(id)) || (qty != null && !(Number.isInteger(qty) && qty >= 0 && qty <= 50))) return json(res, 400, { error: 'bad act' }); act = { id, ...(qty != null && { qty }), ...(add === true && { add }) }; }
-      return json(res, 200, await reply('web:' + b.id, 'web', act ? `${title(BY_ID[act.id])}${act.qty != null ? ` × ${act.qty}` : ''}` : b.text, act, false, b.lang));
+      if (b.act != null) { const { id, qty, add } = b.act; if (typeof id !== 'string' || !Object.hasOwn(BY_ID, id) || (qty != null && !(Number.isInteger(qty) && qty >= 0 && qty <= 50))) return json(res, 400, { error: 'bad act' }); act = { id, ...(qty != null && { qty }), ...(add === true && { add }) }; }
+      return json(res, 200, await reply('web:' + b.id, 'web', act ? `${title(BY_ID[act.id])}${act.qty != null ? ` × ${act.qty}` : ''}` : b.text, act, false, b.lang, b.requestId, b.langExplicit));
     }
     if (path === '/api/voice' && req.method === 'POST') { // голосовое из веб-чата: распознаём и отвечаем как на обычный текст
       const id = url.searchParams.get('id') || '', type = String(req.headers['content-type'] || '');
@@ -181,7 +226,15 @@ export const server = createServer(async (req, res) => {
         if (text) { r = await reply(`wa:${m.number}:${m.from}`, 'whatsapp', text, m.pick && Object.hasOwn(BY_ID, m.pick) ? { id: m.pick } : undefined, voice); withMenu(r, String(req.headers.host || '')); if (voice) r.text = `«${text}»\n\n${r.text}`; }
         else if (voice) r = { text: 'Не удалось разобрать голосовое. Напишите, пожалуйста, текстом.\nДауыстық хабарды түсіне алмадым, мәтінмен жазыңызшы.\nI could not make out the voice message, please type it.', buttons: [] };
         else r = { text: 'Понимаю текст и голосовые. Напишите, чего хочется, сколько вас и бюджет.\nМәтін мен дауыстық хабарды түсінемін.\nI understand text and voice messages.', buttons: [] };
-        await toGuest(`wa:${m.number}:${m.from}`, r);
+        const id = `wa:${m.number}:${m.from}`;
+        const accepted = await toGuest(id, r);
+        if (accepted && r.waAttempt) await lock('s:' + id, async () => {
+          // Пока шла отправка, гость мог изменить заказ или запросить новое резюме.
+          const current = await db.session(id);
+          if (current?.pending?.waAttempt !== r.waAttempt) return;
+          current.pending.waAccepted = true;
+          await db.change(current.mask, () => {}, current);
+        });
       }).map((p) => p.catch((e) => console.error('webhook', e.message))));
       return json(res, 200, { ok: true });
     }
@@ -191,7 +244,7 @@ export const server = createServer(async (req, res) => {
       if (!(await signedIn(req))) return json(res, 401, { error: 'login' });
       if (req.method !== 'GET' && !sameSite(req)) return json(res, 403, { error: 'origin' });
       await wa.sync();
-      if (path === '/api/admin/data') { const d = await db.data(); const top = (o) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 12); return json(res, 200, { orders: d.orders.slice(0, 100), requests: d.requests.slice(0, 40), stats: d.stats, queries: top(d.queries), notFound: top(d.notFound), wa: { numbers: wa.list(), verify: wa.verifyToken, temporary: !durable }, restaurants: RESTAURANTS.map((r) => r.name), chats: d.chats.map((c) => ({ id: c.id, channel: c.channel, cafe: c.cafe || null, rests: c.rests || [], last: c.last, need: c.need, orders: c.orders, count: c.count || 0, preview: c.preview || '' })) }); }
+      if (path === '/api/admin/data') { const d = await db.data(), orders = d.orders.slice(0, 100); const top = (o) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 12); return json(res, 200, { orders, extraSummary: extraSummary(orders), requests: d.requests.slice(0, 40), stats: d.stats, queries: top(d.queries), notFound: top(d.notFound), wa: { numbers: wa.list(), verify: wa.verifyToken, temporary: !durable }, restaurants: RESTAURANTS.map((r) => r.name), chats: d.chats.map((c) => ({ id: c.id, channel: c.channel, cafe: c.cafe || null, rests: c.rests || [], last: c.last, need: c.need, orders: c.orders, count: c.count || 0, preview: c.preview || '' })) }); }
       if (path === '/api/admin/chat') { const c = await db.chat(url.searchParams.get('id')); return c ? json(res, 200, { ...c, online: Boolean(await db.live(c.id)) }) : json(res, 404, { error: 'not found' }); }
       if (path === '/api/admin/message' && req.method === 'POST') { // ответ оператора гостю
         const b = await body(req, 8192), text = typeof b.text === 'string' ? b.text.trim().slice(0, 1000) : '', c = await db.chat(String(b.chat)), id = c && (await db.live(c.id));
@@ -210,10 +263,36 @@ export const server = createServer(async (req, res) => {
       if (path === '/api/admin/whatsapp/remove' && req.method === 'POST') { const b = await body(req, 1024); return (await wa.disconnect(String(b.id))) ? json(res, 200, { ok: true }) : json(res, 400, { error: 'Номер из настроек сервера отключается в .env.' }); }
       if (path === '/api/admin/status' && req.method === 'POST') {
         const b = await body(req, 1024), o = (await db.data()).orders.find((x) => x.no === b.no);
-        if (!o || !Object.hasOwn(STATUS, b.status)) return json(res, 400, { error: 'bad' });
+        if (!o || typeof b.status !== 'string' || !Object.hasOwn(STATUS, b.status)) return json(res, 400, { error: 'bad' });
         const id = await db.live(o.user), text = o.lang === 'en' ? `Order No. ${o.no} ${STATUS[b.status][2]}` : o.lang === 'kz' ? `№${o.no} тапсырыс: ${STATUS[b.status][1]}` : `Заказ №${o.no} ${STATUS[b.status][0]}`;
-        await db.change(o.user, (store) => { store.data.orders.find((x) => x.no === o.no).status = b.status; if (id) store.say(o.user, o.channel, 'bot', text); });
-        if (id) await tell(id, text);
+        // Проверка и запись в одном db.change под блокировкой данных.
+        const result = await db.change(o.user, (store) => {
+          const order = store.data.orders.find((x) => x.no === o.no);
+          if (!order) return { error: 'Заказ недоступен' };
+          if (order.status === b.status) {
+            if (b.fee != null && order.confirmedFee !== b.fee) return { error: 'Тариф уже подтверждён' };
+            return {}; // повтор без уведомления
+          }
+          const next = { new: ['cooking', 'cancelled'], cooking: [order.type === 'delivery' ? 'sent' : 'done'], sent: ['done'] };
+          if (!next[order.status]?.includes(b.status)) return { error: 'Недопустимый переход статуса' };
+          let message = text;
+          if (order.limit != null && order.courier > 0 && b.status !== 'cancelled') {
+            if (order.confirmedFee == null) {
+              if (b.status !== 'cooking' || !Number.isSafeInteger(b.fee) || b.fee < order.courier || order.total + b.fee > order.limit) {
+                return { error: 'Проверьте тариф и лимит. При превышении согласуйте новый заказ в чате.' };
+              }
+              order.confirmedFee = b.fee;
+              message += ` · ${order.total + b.fee} ₸`;
+            } else if (b.fee != null) {
+              return { error: 'Тариф уже подтверждён' };
+            }
+          }
+          order.status = b.status;
+          if (id) store.say(order.user, order.channel, 'bot', message);
+          return { message };
+        });
+        if (result.error) return json(res, 400, result);
+        if (id && result.message) await tell(id, result.message);
         return json(res, 200, { ok: true });
       }
     }

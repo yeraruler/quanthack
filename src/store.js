@@ -10,17 +10,34 @@ export function hide(text, address) {
     .replace(/((?:меня зовут|мо[её] имя|my name is|менің атым|меним атым)\s+)[а-яёәғқңөұүһіa-z-]+/gi, '$1[имя скрыто]');
 }
 
+// Старые заказы без поля extra не входят в знаменатель.
+export function extraSummary(orders) {
+  const done = orders.filter(o => o.status === 'done' && o.extra !== undefined);
+  const kept = done.filter(o => o.extra);
+  return { completed: done.length, kept: kept.length,
+    food: kept.reduce((sum, o) => sum + o.extra.price, 0),
+    delta: kept.reduce((sum, o) => sum + o.extra.delta, 0) };
+}
+
 export class Store {
   constructor(file = null) {
     this.file = file; this.timer = null;
     this.data = { seq: 100, orders: [], queries: {}, notFound: {}, requests: [], chats: [], stats: { dialogs: 0, messages: 0, upsellShown: 0, upsellTaken: 0 } };
     if (file) try { this.data = { ...this.data, ...JSON.parse(readFileSync(file, 'utf8')) }; } catch { /* первый запуск */ }
   }
+  flush(data = this.data) {
+    mkdirSync(new URL('.', this.file), { recursive: true });
+    const tmp = new URL(this.file.href + '.tmp');
+    writeFileSync(tmp, JSON.stringify(data), { mode: 0o600, flush: true });
+    renameSync(tmp, this.file);
+    clearTimeout(this.timer);
+    this.timer = null;
+  }
   save() {
     if (!this.file || this.timer) return;
     this.timer = setTimeout(() => {
       this.timer = null;
-      try { mkdirSync(new URL('.', this.file), { recursive: true }); const tmp = new URL(this.file.href + '.tmp'); writeFileSync(tmp, JSON.stringify(this.data)); renameSync(tmp, this.file); } catch (e) { console.error('store:', e.message); }
+      try { this.flush(); } catch (e) { console.error('store:', e.message); }
     }, 300);
     this.timer.unref?.();
   }
