@@ -309,7 +309,15 @@ export function parse(raw0, ctx = {}) {
   const ruTotal = /(?:включая|в том числе|с учетом) (?:стоимост[ьи] )?(?:доставк|курьер)|(?:доставка|курьер) (?:включен|входит в бюджет)|(?:на|за) все (?:уже )?с (?:доставкой|курьером)/.test(source);
   const enTotal = /including (?:the )?(?:delivery|courier|shipping)|with (?:the )?(?:delivery|courier|shipping) (?:fee|cost)|(?:delivery|courier|shipping)(?: fee| cost)? included/.test(source);
   // «Да, с доставкой» выбирает способ получения и не меняет прежний бюджет.
-  const withAmount = /(?:\d{3,}|\d+ ?(?:тенге|тг|₸|kzt|tenge)),? (?:(?:максимум )?(?:вместе |уже )?с (?:доставкой|курьером)|жеткизумен|(?:(?:total|all[ -]in) )?with delivery)/.test(source);
+  // Общая сумма может быть цифрами, словом или сокращением («6K», «6 тыс.», «6000 TG»).
+  // Проверяем только денежную форму перед фразой о доставке, а не любой номер дома/время.
+  const moneyUnit = '(?:тенге[а-я]*|тг|тнг|₸|kzt|tenge|tg)(?![a-zа-я0-9])';
+  const thousandUnit = '(?:[kк](?![a-zа-я0-9])|ты[сщ][а-я]*\\.?|мын[а-я]*)';
+  const numericAmount = `(?:\\d{1,3}(?:[ .]\\d{3})+|\\d{3,}|\\d+(?:[.,]\\d+)?\\s*${thousandUnit})(?:\\s*${moneyUnit}\\.?)?|\\d+(?:[.,]\\d+)?\\s*${moneyUnit}\\.?`;
+  const verbalAmount = `(?:${NW})(?:\\s+(?:${NW})){0,3}\\s+(?:тысяч[а-я]*|тыщ[а-я]*|мын[а-я]*)(?:\\s*${moneyUnit}\\.?)?`;
+  const enWord = '(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|and)';
+  const enVerbal = `${enWord}(?:[ -]+${enWord}){0,3}\\s+thousand(?:\\s*${moneyUnit}\\.?)?`;
+  const withAmount = new RegExp(`(?:${numericAmount}|${verbalAmount}|${enVerbal})(?:\\s+(?:дейин|шейин|аспасын|аспайтын))?\\s*[,]?\\s+(?:(?:максимум )?(?:вместе |уже )?с (?:доставкой|курьером)|жеткизумен|(?:(?:total|all[ -]in) )?with delivery)`).test(source);
   if (kzTotal || ruTotal || withAmount || enTotal) {
     p.allIn = !/(?:на еду|на блюда|только блюда|без учета доставки|food only|excluding delivery|тек тагам)/.test(source);
     if (p.allIn) take(/строго|включая|в том числе|вместе с |с учетом|входит в бюджет|strictly|including|included/g);
@@ -361,7 +369,7 @@ export function parse(raw0, ctx = {}) {
   if (p.zoneName) take(`<(?:в\\s+)?(?:${suburb})~`);
 
   // бюджет
-  const N = '(\\d{1,3}(?:[ .]\\d{3})+|\\d+(?:[.,]\\d+)?)', U = '\\s*(к~|k~|к[оа]сар[а-я]*|ты[сщ][а-я]*\\.?|мын[а-я]*|млн|миллион[а-я]*)?', CUR = '\\s*(₸|тг~|тенге[а-я]*|тнг~|kzt|т~)?';
+  const N = '(\\d{1,3}(?:[ .]\\d{3})+|\\d+(?:[.,]\\d+)?)', U = '\\s*(к~|k~|к[оа]сар[а-я]*|ты[сщ][а-я]*\\.?|мын[а-я]*|млн|миллион[а-я]*)?', CUR = '\\s*(₸|тг~|тенге[а-я]*|тнг~|kzt~|tg~|т~)?';
   const val = (a, u) => { let v = /[ .]\d{3}/.test(a) ? Number(a.replace(/[ .]/g, '')) : Number(a.replace(',', '.')); if (u) v *= /мил|млн/.test(u) ? 1e6 : 1000; return v; };
   const setB = (v) => { p.budget = Math.round(v); };
   take(`<(?:от\\s+)?${N}${U}${CUR}\\s*(?:-|–|до)\\s*${N}${U}${CUR}`, (m) => { const v = val(m[4], m[5] || m[2]); if (v < 300 && !m[6]) return false; setB(v); });
@@ -376,7 +384,7 @@ export function parse(raw0, ctx = {}) {
     setB(v);
   });
   const HUND = { двести: 200, триста: 300, четыреста: 400, пятьсот: 500, шестьсот: 600, семьсот: 700, восемьсот: 800, девятьсот: 900 }, W1 = `(?:${Object.keys(HUND).join('|')}|${NW})`;
-  take(`<(${W1}(?:\\s+${W1}){0,3})\\s*(?:(тысяч[а-я]*|тыщ[а-я]*|мын[а-я]*)\\s*(?:тенге[а-я]*|тг)?|(тенге[а-я]*|тг~))`, (m) => {
+  take(`<(${W1}(?:\\s+${W1}){0,3})\\s*(?:(тысяч[а-я]*|тыщ[а-я]*|мын[а-я]*)\\s*(?:тенге[а-я]*|тг~|tg~|kzt~|₸)?|(тенге[а-я]*|тг~|tg~|kzt~|₸))`, (m) => {
     const list = m[1].trim().split(/\s+/).map((x) => HUND[x] ?? num(x)); let i = list.length - 1, v = 0;
     if (list[i] < 10 || (list[i] >= 11 && list[i] < 20)) v = list[i--];
     if (i >= 0 && v < 10 && list[i] >= 10 && list[i] < 100 && list[i] % 10 === 0) v += list[i--];
@@ -385,7 +393,7 @@ export function parse(raw0, ctx = {}) {
     setB(v * (m[2] ? 1000 : 1));
     const words = m[1].match(/\S+/g), cut = words.slice(0, i + 1).join(' ').length; blank(m[0].slice(m[0].indexOf(m[1]) + cut), m.index + m[0].indexOf(m[1]) + cut); return false;
   });
-  take(`<(?:до\\s+|за\\s+|на\\s+)?(полторы|пол\\s*-?|${NW})\\s*(тысяч[а-я]*|тыщ[а-я]*|мын[а-я]*|штук~)\\s*(?:тенге[а-я]*|тг)?\\s*(?:дейин)?`, (m) => { setB((m[1] === 'полторы' ? 1.5 : m[1].startsWith('пол') ? 0.5 : num(m[1])) * 1000); });
+  take(`<(?:до\\s+|за\\s+|на\\s+)?(полторы|пол\\s*-?|${NW})\\s*(тысяч[а-я]*|тыщ[а-я]*|мын[а-я]*|штук~)\\s*(?:тенге[а-я]*|тг~|tg~|kzt~|₸)?\\s*(?:дейин)?`, (m) => { setB((m[1] === 'полторы' ? 1.5 : m[1].startsWith('пол') ? 0.5 : num(m[1])) * 1000); });
   take('<(?:тысяч[а-я]*|тыщ[а-я]*)\\s+(\\d{1,3})~', (m) => { setB(+m[1] * 1000); });
   take('<(?:тысяча|тысячу|тысячи|тыща|тыщу|мын)\\s*(?:тенге[а-я]*|тг|₸)~', () => setB(1000));
   if (p.budget != null && (take('<(?:на|с|за)\\s+(?:человека|каждого|персону|одного\\s+человека|чел|нос|гостя)~|<каждому~|<адам\\s+басына~|<ар\\s+адамга~|<кисиге\\s+шакканда~|<per person~|/\\s*чел[а-я]*') || p.perPerson)) p.perPerson = true;

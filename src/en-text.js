@@ -343,6 +343,8 @@ Traveler's Coffee: пр. Абилкайыр-хана, 67 или 52а? => Travele
 Оператор подтвердит итоговую цену. Приятного аппетита! => The operator will confirm the final price. Enjoy your meal!
 ₸/шт) => ₸ each)
  — работает => — open
+без острого перца и острых соусов, уточнить у кухни => no hot pepper or spicy sauces, please confirm with the kitchen
+Под лимит {} с доставкой для этого запроса подходящий вариант не нашёл. Выберите другое блюдо, самовывоз или помощь оператора. => I found no matching option within the {} total delivery limit. Choose a different dish, pickup, or operator assistance.
 неострое => not spicy
 `;
 const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
